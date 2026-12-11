@@ -26,7 +26,7 @@ cp "$recipe/bundle/kernel.config" "$output/.config"
 bash "$source_dir/scripts/config" --file "$output/.config" \
     --disable IOMMU_DEFAULT_DMA_STRICT \
     --disable IOMMU_DEFAULT_DMA_LAZY \
-    --enable IOMMU_DEFAULT_DMA_PASSTHROUGH \
+    --enable IOMMU_DEFAULT_PASSTHROUGH \
     --disable ROCKCHIP_MPP_SERVICE \
     --disable ROCKCHIP_MPP_VEPU2 \
     --set-str LOCALVERSION "-forge-foundation-r1"
