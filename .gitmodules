@@ -1,0 +1,3 @@
+[submodule "sources/libretech-linux"]
+	path = sources/libretech-linux
+	url = https://github.com/libre-computer-project/libretech-linux.git
