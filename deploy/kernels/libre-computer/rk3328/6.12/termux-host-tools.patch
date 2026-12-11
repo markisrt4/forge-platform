@@ -1,0 +1,113 @@
+--- a/scripts/kconfig/confdata.c
++++ b/scripts/kconfig/confdata.c
+@@ -77,7 +77,7 @@
+ 	if (map2 == MAP_FAILED)
+ 		goto close2;
+ 
+-	if (bcmp(map1, map2, st1.st_size))
++	if (memcmp(map1, map2, st1.st_size))
+ 		goto close2;
+ 
+ 	ret = true;
+--- a/scripts/selinux/genheaders/Makefile
++++ b/scripts/selinux/genheaders/Makefile
+@@ -1,5 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0
+ hostprogs-always-y += genheaders
+ HOST_EXTRACFLAGS += \
+-	-I$(srctree)/include/uapi -I$(srctree)/include \
++	-idirafter $(srctree)/include/uapi  \
+ 	-I$(srctree)/security/selinux/include
+--- a/scripts/selinux/mdp/Makefile
++++ b/scripts/selinux/mdp/Makefile
+@@ -1,7 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ hostprogs-always-y += mdp
+ HOST_EXTRACFLAGS += \
+-	-I$(srctree)/include/uapi -I$(srctree)/include \
++	-idirafter $(srctree)/include/uapi -idirafter $(srctree)/include  \
+ 	-I$(srctree)/security/selinux/include -I$(objtree)/include
+ 
+ clean-files	:= policy.* file_contexts
+--- a/scripts/sorttable.h
++++ b/scripts/sorttable.h
+@@ -432,7 +432,7 @@
+ 	for (sym = (void *)ehdr + _r(&symtab_sec->sh_offset);
+ 	     sym < sym + _r(&symtab_sec->sh_size) / sizeof(Elf_Sym);
+ 	     sym++) {
+-		if (ELF_ST_TYPE(sym->st_info) != STT_OBJECT)
++		if ((sym->st_info & 0xf) != STT_OBJECT)
+ 			continue;
+ 		if (!strcmp(strtab + r(&sym->st_name),
+ 			    "main_extable_sort_needed")) {
+--- a/scripts/Makefile
++++ b/scripts/Makefile
+@@ -27,7 +27,7 @@
+ 
+ HOSTCFLAGS_sorttable.o = -I$(srctree)/tools/include
+ HOSTLDLIBS_sorttable = -lpthread
+-HOSTCFLAGS_asn1_compiler.o = -I$(srctree)/include
++HOSTCFLAGS_asn1_compiler.o = -idirafter $(srctree)/include
+ HOSTCFLAGS_sign-file.o = $(shell $(HOSTPKG_CONFIG) --cflags libcrypto 2> /dev/null)
+ HOSTLDLIBS_sign-file = $(shell $(HOSTPKG_CONFIG) --libs libcrypto 2> /dev/null || echo -lcrypto)
+ 
+--- a/scripts/mod/modpost.h
++++ b/scripts/mod/modpost.h
+@@ -11,6 +11,31 @@
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <elf.h>
++
++#ifndef R_ARM_CALL
++#define R_ARM_CALL 28
++#endif
++#ifndef R_ARM_JUMP24
++#define R_ARM_JUMP24 29
++#endif
++#ifndef R_ARM_THM_JUMP24
++#define R_ARM_THM_JUMP24 30
++#endif
++#ifndef R_ARM_MOVW_ABS_NC
++#define R_ARM_MOVW_ABS_NC 43
++#endif
++#ifndef R_ARM_MOVT_ABS
++#define R_ARM_MOVT_ABS 44
++#endif
++#ifndef R_ARM_THM_MOVW_ABS_NC
++#define R_ARM_THM_MOVW_ABS_NC 47
++#endif
++#ifndef R_ARM_THM_MOVT_ABS
++#define R_ARM_THM_MOVT_ABS 48
++#endif
++#ifndef R_ARM_THM_JUMP19
++#define R_ARM_THM_JUMP19 51
++#endif
+ #include "../../include/linux/module_symbol.h"
+ 
+ #include <list_types.h>
+@@ -29,8 +54,10 @@
+ #define Elf_Sym     Elf32_Sym
+ #define Elf_Addr    Elf32_Addr
+ #define Elf_Section Elf32_Half
+-#define ELF_ST_BIND ELF32_ST_BIND
+-#define ELF_ST_TYPE ELF32_ST_TYPE
++#undef ELF_ST_BIND
++#define ELF_ST_BIND(value) ((unsigned char)(value) >> 4)
++#undef ELF_ST_TYPE
++#define ELF_ST_TYPE(value) ((value) & 0xf)
+ 
+ #define Elf_Rel     Elf32_Rel
+ #define Elf_Rela    Elf32_Rela
+@@ -43,8 +70,10 @@
+ #define Elf_Sym     Elf64_Sym
+ #define Elf_Addr    Elf64_Addr
+ #define Elf_Section Elf64_Half
+-#define ELF_ST_BIND ELF64_ST_BIND
+-#define ELF_ST_TYPE ELF64_ST_TYPE
++#undef ELF_ST_BIND
++#define ELF_ST_BIND(value) ((unsigned char)(value) >> 4)
++#undef ELF_ST_TYPE
++#define ELF_ST_TYPE(value) ((value) & 0xf)
+ 
+ #define Elf_Rel     Elf64_Rel
+ #define Elf_Rela    Elf64_Rela
