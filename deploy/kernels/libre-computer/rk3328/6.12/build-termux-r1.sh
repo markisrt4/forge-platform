@@ -3,11 +3,10 @@ set -euo pipefail
 
 recipe=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(git -C "$recipe" rev-parse --show-toplevel)
+source "$root/deploy/kernels/common/build.sh"
 kernel="$root/sources/libretech-linux"
 pin=$(cat "$recipe/bundle/source.commit")
-test "$(git -C "$kernel" rev-parse HEAD)" = "$pin"
-test -z "$(git -C "$kernel" status --porcelain)"
-(cd "$recipe/bundle" && sha256sum -c SHA256SUMS)
+forge_verify_kernel_inputs "$kernel" "$pin" "$recipe/bundle"
 
 work=$(mktemp -d "${TMPDIR:-${PREFIX:?Run this from Termux}/tmp}/renegade-r1.XXXXXXXX")
 source_dir="$work/source"
@@ -15,7 +14,7 @@ output="$work/output"
 mkdir "$source_dir" "$output"
 printf 'Build directory: %s\n' "$work"
 
-git -C "$kernel" archive "$pin" | tar -x -C "$source_dir"
+forge_export_kernel_source "$kernel" "$pin" "$source_dir"
 git -C "$source_dir" apply "$recipe/bundle/vepu2.patch"
 git -C "$source_dir" apply "$recipe/termux-host-tools.patch"
 python3 "$recipe/apply-dma-policy.py" "$source_dir"
@@ -63,7 +62,18 @@ if lost:
 PY
 
 build -j"${JOBS:-2}" Image modules dtbs 2>&1 | tee "$work/compile.log"
-test -s "$output/arch/arm64/boot/Image"
-test -s "$output/arch/arm64/boot/dts/rockchip/rk3328-roc-cc.dtb"
+image=arch/arm64/boot/Image
+dtb=arch/arm64/boot/dts/rockchip/rk3328-roc-cc.dtb
+release=$(cat "$output/include/config/kernel.release")
+test "$release" = 6.12.73-forge-foundation-r1
+test -s "$output/$image"
+test -s "$output/$dtb"
 test ! -e "$output/drivers/video/rockchip/mpp/rk_vcodec.ko"
-printf 'R1 build output: %s\n' "$output"
+
+forge_stage_kernel_modules "$output" "$release" build
+printf '%s\n' "$release" > "$output/kernel.release"
+printf '%s\n' foundation > "$output/kernel.mode"
+forge_checksum_kernel_artifacts "$output" \
+    .config kernel.release kernel.mode "$image" "$dtb" Module.symvers System.map
+python3 "$recipe/validate-artifacts.py" "$output"
+printf 'Validated R1 build output: %s\n' "$output"
