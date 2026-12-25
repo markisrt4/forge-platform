@@ -1,0 +1,31 @@
+name: Forge runtime quality
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+  push:
+    branches: ['feature/graphics-infrastructure']
+    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Preserve independent deployment subsystem
+        run: bash ci/check-deployment-boundary.sh
+      - name: Install pinned Forge CI
+        run: bash scripts/install_forge_ci.sh
+      - name: Provision dependencies
+        run: ci/forge setup --extra quality
+      - name: Shared quality gate
+        run: ci/forge quality

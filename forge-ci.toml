@@ -1,0 +1,14 @@
+schema_version = 1
+policy_version = 1
+language = "python"
+profile = "library"
+doxygen_root = "src/forge_platform"
+
+[quality]
+module_root = "src/forge_platform"
+max_module_lines = 500
+stages = ["check", "types", "test", "build"]
+
+[diagnostics]
+persist_logs = true
+clipboard_on_failure = true
