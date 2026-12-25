@@ -7,6 +7,9 @@ import shutil
 import signal
 import subprocess
 import time
+from typing import Any
+
+from .contracts import EglRecord
 
 
 def classify(renderer: str) -> str:
@@ -20,9 +23,9 @@ def classify(renderer: str) -> str:
     return "unknown"
 
 
-def parse_egl(output: str) -> list[dict]:
-    records = []
-    current = None
+def parse_egl(output: str) -> list[EglRecord]:
+    records: list[EglRecord] = []
+    current: EglRecord | None = None
     device = None
     for line in output.splitlines():
         line = line.strip()
@@ -56,9 +59,10 @@ def parse_egl(output: str) -> list[dict]:
     return records
 
 
-def parse_vulkan(output: str) -> dict:
-    result = {"instance_version": None, "devices": []}
-    current = None
+def parse_vulkan(output: str) -> dict[str, Any]:
+    devices: list[dict[str, Any]] = []
+    result: dict[str, Any] = {"instance_version": None, "devices": devices}
+    current: dict[str, Any] | None = None
     allowed = {
         "apiVersion",
         "driverVersion",
@@ -77,12 +81,12 @@ def parse_vulkan(output: str) -> dict:
             result["instance_version"] = line.split(":", 1)[1].strip()
         elif re.fullmatch(r"GPU\d+:", line):
             current = {"index": int(line[3:-1])}
-            result["devices"].append(current)
+            devices.append(current)
         elif current is not None and "=" in line:
             key, value = (x.strip() for x in line.split("=", 1))
             if key in allowed:
                 current[key] = value
-    for device in result["devices"]:
+    for device in devices:
         kind = device.get("deviceType", "")
         device["renderer_class"] = (
             "software"
@@ -96,7 +100,7 @@ def parse_vulkan(output: str) -> dict:
     return result
 
 
-def parse_glx(output: str) -> dict:
+def parse_glx(output: str) -> dict[str, str]:
     result = {}
     for line in output.splitlines():
         match = re.match(
@@ -112,8 +116,8 @@ def parse_glx(output: str) -> dict:
 
 
 def run_probe(
-    name: str, args: list[str], timeout: float = 20, environment: dict | None = None
-) -> tuple[dict, str]:
+    name: str, args: list[str], timeout: float = 20, environment: dict[str, str] | None = None
+) -> tuple[dict[str, Any], str]:
     executable = shutil.which(name)
     if not executable:
         return {"status": "unavailable", "reason": "tool_missing"}, ""
@@ -130,16 +134,18 @@ def run_probe(
         )
     except OSError:
         return {"status": "failed", "reason": "execution_error"}, ""
+    assert process.stdout is not None
+    stream = process.stdout
     reason = None
     try:
         with selectors.DefaultSelector() as selector:
-            selector.register(process.stdout, selectors.EVENT_READ)
+            selector.register(stream, selectors.EVENT_READ)
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or not selector.select(remaining):
                     reason = "timeout"
                     break
-                chunk = os.read(process.stdout.fileno(), min(65536, limit + 1 - len(data)))
+                chunk = os.read(stream.fileno(), min(65536, limit + 1 - len(data)))
                 if not chunk:
                     break
                 data.extend(chunk)
@@ -159,7 +165,7 @@ def run_probe(
             except ProcessLookupError:
                 pass
             process.wait()
-        process.stdout.close()
+        stream.close()
     if reason:
         return {"status": "failed", "reason": reason}, ""
     return {
@@ -168,7 +174,7 @@ def run_probe(
     }, data.decode(errors="replace")
 
 
-def verify_graphics() -> dict:
+def verify_graphics() -> dict[str, Any]:
     egl, output = run_probe("eglinfo", ["-B"])
     egl["platforms"] = parse_egl(output)
     if any(p["status"] == "available" for p in egl["platforms"]):

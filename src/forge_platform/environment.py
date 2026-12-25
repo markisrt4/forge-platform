@@ -2,13 +2,14 @@
 
 import os
 
+from .contracts import EnvironmentResult, ProfileSelection
 from .probes import parse_egl, run_probe
 from .profiles import select_profile
 
 
-def plan_environment(selection: dict, verify: bool = False) -> dict:
+def plan_environment(selection: ProfileSelection, verify: bool = False) -> EnvironmentResult:
     candidate = selection.get("selected")
-    result = {
+    result: EnvironmentResult = {
         "schema_version": 1,
         "status": "unavailable",
         "settings": {},

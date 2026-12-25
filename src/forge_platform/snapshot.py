@@ -5,6 +5,9 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Any
+
+from .contracts import Inventory
 
 from .graphics import detect_graphics
 from .probes import verify_graphics
@@ -13,7 +16,7 @@ MAX_BYTES = 4 * 1024 * 1024
 DEFAULT_MAX_AGE = 300
 
 
-def fingerprint(inventory: dict) -> str:
+def fingerprint(inventory: Inventory) -> str:
     # Hash environment values rather than publishing paths or credentials.
     prefixes = ("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "VK_", "TU_", "DRI_", "ZINK_", "LD_")
     environment = {
@@ -22,7 +25,7 @@ def fingerprint(inventory: dict) -> str:
         if k.startswith(prefixes)
         or k in ("DISPLAY", "WAYLAND_DISPLAY", "PATH", "PREFIX", "XDG_RUNTIME_DIR")
     }
-    tools = {}
+    tools: dict[str, list[int] | None] = {}
     for name, path in inventory.get("tools", {}).items():
         if path:
             try:
@@ -34,7 +37,7 @@ def fingerprint(inventory: dict) -> str:
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
-def capture() -> dict:
+def capture() -> dict[str, Any]:
     inventory = detect_graphics()
     before = fingerprint(inventory)
     report = verify_graphics()
@@ -74,4 +77,4 @@ def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict:
         or not all(isinstance(report.get(k), dict) for k in ("egl", "glx", "vulkan"))
     ):
         raise ValueError("invalid verification report")
-    return snapshot
+    return dict(snapshot)

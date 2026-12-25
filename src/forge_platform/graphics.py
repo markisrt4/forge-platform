@@ -5,12 +5,13 @@ import re
 import shutil
 from pathlib import Path
 
+from .contracts import Inventory
 from .system import detect_system
 
 
 def detect_graphics(
     drm: Path = Path("/sys/class/drm"), dev: Path = Path("/dev")
-) -> dict[str, object]:
+) -> Inventory:
     devices: list[dict[str, object]] = []
     for entry in sorted(drm.glob("card*")):
         if not re.fullmatch(r"card[0-9]+", entry.name):

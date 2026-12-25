@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 from .environment import plan_environment
 from .graphics import detect_graphics
@@ -36,14 +37,17 @@ def main() -> int:
             if command == "env":
                 action.add_argument("--verify", action="store_true")
     args = parser.parse_args()
+    report: dict[str, Any]
     try:
         if args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
-            report = select_profile(
+            selection = select_profile(
                 evidence, args.profile, args.api, args.minimum, args.allow_software
             )
             if args.command == "env":
-                report = plan_environment(report, verify=args.verify)
+                report = dict(plan_environment(selection, verify=args.verify))
+            else:
+                report = dict(selection)
         elif args.command == "snapshot":
             report = capture()
         elif args.command == "status":
@@ -51,7 +55,7 @@ def main() -> int:
         elif args.command == "verify":
             report = verify_graphics()
         else:
-            report = detect_system() if args.group == "system" else detect_graphics()
+            report = dict(detect_system() if args.group == "system" else detect_graphics())
     except (ValueError, OSError) as error:
         parser.error(str(error))
     if args.json:

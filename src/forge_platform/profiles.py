@@ -1,6 +1,9 @@
 """Select measured candidates without changing the process environment."""
 
 import re
+from typing import Any
+
+from .contracts import Candidate, ProfileSelection
 
 PROFILES = ("auto", "hardware", "headless", "software", "virtual", "diagnostic")
 APIS = ("opengl", "gles", "vulkan")
@@ -11,8 +14,8 @@ def version_tuple(value: str) -> tuple[int, ...]:
     return tuple(map(int, match.group().split("."))) if match else ()
 
 
-def candidates(report: dict) -> list[dict]:
-    records = []
+def candidates(report: dict[str, Any]) -> list[Candidate]:
+    records: list[Candidate] = []
     for platform in report.get("egl", {}).get("platforms", []):
         if platform["status"] != "available":
             continue
@@ -78,12 +81,12 @@ def candidates(report: dict) -> list[dict]:
 
 
 def select_profile(
-    report: dict,
+    report: dict[str, Any],
     profile: str = "auto",
     api: str = "opengl",
     minimum: str = "0.0",
     allow_software: bool = False,
-) -> dict:
+) -> ProfileSelection:
     if profile not in PROFILES or api not in APIS or not re.fullmatch(r"\d+(?:\.\d+)+", minimum):
         raise ValueError("invalid profile, API or minimum version")
     required = version_tuple(minimum)
