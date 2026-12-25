@@ -7,7 +7,7 @@ doxygen_root = "src/forge_platform"
 [quality]
 module_root = "src/forge_platform"
 max_module_lines = 500
-stages = ["check", "types", "test", "build"]
+stages = ["check", "types", "docs", "size", "test", "build"]
 
 [diagnostics]
 persist_logs = true
