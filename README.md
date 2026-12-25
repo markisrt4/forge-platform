@@ -2,15 +2,19 @@
 
 Shared platform infrastructure for M.R. TechForge.
 
-## Independent subsystems
+- deploy/ and sources/: existing independent hardware deployment and upstream dependencies.
+- src/forge_platform/: independently installable runtime platform services.
+- docs/: architecture and graphics migration records.
 
-- `deploy/`: existing kernel, external driver, hardware acceptance and deployment infrastructure.
-- `sources/`: upstream source dependencies for hardware deployment.
-- `src/forge_platform/`: planned independently installable runtime platform services, beginning with graphics.
-- `docs/architecture/`: subsystem boundaries and migration records.
+Runtime installation does not require kernel source submodules.
 
-Hardware deployment remains independent of runtime services. Existing commands, artifacts and workflows are preserved. Runtime installation and testing must not require kernel source submodules.
+```sh
+python -m pip install .
+forge-platform system detect --json
+forge-platform graphics detect --json
+python -m unittest discover -s tests
+```
 
-See [architecture](docs/architecture/subsystems.md) and [graphics migration inventory](docs/graphics/migration-inventory.md).
+Initial discovery is read-only; graphics APIs and acceleration remain unverified. Provisioning and context probes are not implemented yet.
 
-The runtime CLI is not yet implemented.
+See [architecture](docs/architecture/subsystems.md), [migration inventory](docs/graphics/migration-inventory.md) and [draft capability contract](docs/graphics/capability-contract.md).
