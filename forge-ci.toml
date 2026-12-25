@@ -4,6 +4,13 @@ language = "python"
 profile = "library"
 doxygen_root = "src/forge_platform"
 
+[documentation]
+interface_contracts = true
+doxygen_docstrings = true
+markdown_links = true
+mermaid_legends = true
+mermaid_legend_class = "forge-diagram-legend"
+
 [quality]
 module_root = "src/forge_platform"
 max_module_lines = 500
