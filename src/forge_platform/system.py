@@ -1,4 +1,5 @@
 """Read-only host discovery."""
+
 import os
 import platform
 
@@ -15,6 +16,8 @@ def detect_system() -> dict[str, str]:
         "distribution": "termux" if termux else release.get("ID", "unknown"),
         "architecture": platform.machine(),
         "kernel": os.uname().release if hasattr(os, "uname") else platform.release(),
-        "os_version": platform.release() if termux else release.get("VERSION_ID", platform.release()),
+        "os_version": platform.release()
+        if termux
+        else release.get("VERSION_ID", platform.release()),
         "session": os.environ.get("XDG_SESSION_TYPE", "unknown"),
     }

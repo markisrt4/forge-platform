@@ -1,4 +1,5 @@
 """Explicit, short-lived capability snapshots; no implicit disk cache."""
+
 import hashlib
 import json
 import os
@@ -15,8 +16,12 @@ DEFAULT_MAX_AGE = 300
 def fingerprint(inventory: dict) -> str:
     # Hash environment values rather than publishing paths or credentials.
     prefixes = ("MESA_", "LIBGL_", "GALLIUM_", "EGL_", "VK_", "TU_", "DRI_", "ZINK_", "LD_")
-    environment = {k: v for k, v in os.environ.items()
-                   if k.startswith(prefixes) or k in ("DISPLAY", "WAYLAND_DISPLAY", "PATH", "PREFIX", "XDG_RUNTIME_DIR")}
+    environment = {
+        k: v
+        for k, v in os.environ.items()
+        if k.startswith(prefixes)
+        or k in ("DISPLAY", "WAYLAND_DISPLAY", "PATH", "PREFIX", "XDG_RUNTIME_DIR")
+    }
     tools = {}
     for name, path in inventory.get("tools", {}).items():
         if path:
@@ -35,9 +40,14 @@ def capture() -> dict:
     report = verify_graphics()
     if before != fingerprint(detect_graphics()):
         raise ValueError("graphics environment changed during capture")
-    return {"schema_version": 1, "kind": "forge-platform.graphics.snapshot",
-            "captured_at": time.time(), "fingerprint": before,
-            "inventory": inventory, "verification": report}
+    return {
+        "schema_version": 1,
+        "kind": "forge-platform.graphics.snapshot",
+        "captured_at": time.time(),
+        "fingerprint": before,
+        "inventory": inventory,
+        "verification": report,
+    }
 
 
 def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict:
@@ -46,7 +56,11 @@ def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict:
     if len(data) > MAX_BYTES:
         raise ValueError("snapshot exceeds size limit")
     snapshot = json.loads(data)
-    if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1 or snapshot.get("kind") != "forge-platform.graphics.snapshot":
+    if (
+        not isinstance(snapshot, dict)
+        or snapshot.get("schema_version") != 1
+        or snapshot.get("kind") != "forge-platform.graphics.snapshot"
+    ):
         raise ValueError("unsupported snapshot contract")
     captured = snapshot.get("captured_at")
     if not isinstance(captured, (int, float)) or not 0 <= time.time() - captured <= max_age:
@@ -54,6 +68,10 @@ def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict:
     if snapshot.get("fingerprint") != fingerprint(detect_graphics()):
         raise ValueError("snapshot environment mismatch")
     report = snapshot.get("verification")
-    if not isinstance(report, dict) or report.get("schema_version") != 1 or not all(isinstance(report.get(k), dict) for k in ("egl", "glx", "vulkan")):
+    if (
+        not isinstance(report, dict)
+        or report.get("schema_version") != 1
+        or not all(isinstance(report.get(k), dict) for k in ("egl", "glx", "vulkan"))
+    ):
         raise ValueError("invalid verification report")
     return snapshot

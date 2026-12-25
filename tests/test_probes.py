@@ -1,6 +1,8 @@
 """Regression cases derived from Termux probe output."""
+
 import unittest
 from unittest.mock import patch
+
 from forge_platform.probes import parse_egl, parse_vulkan, verify_graphics
 
 EGL = """GBM platform:
@@ -41,10 +43,16 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual([d["renderer_class"] for d in devices], ["hardware", "software"])
 
     def test_partial_success_and_no_display(self):
-        with patch("forge_platform.probes.run_probe", side_effect=[
-            ({"status": "failed", "exit_code": 3}, EGL),
-            ({"status": "available", "exit_code": 0}, VULKAN),
-        ]), patch.dict("os.environ", {}, clear=True):
+        with (
+            patch(
+                "forge_platform.probes.run_probe",
+                side_effect=[
+                    ({"status": "failed", "exit_code": 3}, EGL),
+                    ({"status": "available", "exit_code": 0}, VULKAN),
+                ],
+            ),
+            patch.dict("os.environ", {}, clear=True),
+        ):
             report = verify_graphics()
         self.assertEqual(report["egl"]["status"], "partial")
         self.assertEqual(report["glx"]["reason"], "no_x11_display")

@@ -1,14 +1,19 @@
 """Profile selection must never silently fall back to software."""
+
 import unittest
-from forge_platform.profiles import select_profile
-from forge_platform.probes import parse_egl, parse_vulkan
+
 from test_probes import EGL, VULKAN
+
+from forge_platform.probes import parse_egl, parse_vulkan
+from forge_platform.profiles import select_profile
 
 
 class ProfileTests(unittest.TestCase):
     def setUp(self):
-        self.report = {"egl": {"platforms": parse_egl(EGL)},
-                       "vulkan": {"status": "available", **parse_vulkan(VULKAN)}}
+        self.report = {
+            "egl": {"platforms": parse_egl(EGL)},
+            "vulkan": {"status": "available", **parse_vulkan(VULKAN)},
+        }
 
     def test_hardware(self):
         result = select_profile(self.report, "hardware", "opengl", "4.3")

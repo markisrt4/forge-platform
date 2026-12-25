@@ -1,4 +1,5 @@
 """Deterministic inventory tests."""
+
 import tempfile
 import unittest
 from pathlib import Path

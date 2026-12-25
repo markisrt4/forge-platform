@@ -1,12 +1,13 @@
 """Canonical platform command line."""
+
 import argparse
 import json
 from pathlib import Path
 
 from .environment import plan_environment
 from .graphics import detect_graphics
-from .profiles import APIS, PROFILES, select_profile
 from .probes import verify_graphics
+from .profiles import APIS, PROFILES, select_profile
 from .snapshot import capture, load
 from .system import detect_system
 
@@ -17,7 +18,11 @@ def main() -> int:
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
-        names = ("detect", "verify", "profile", "snapshot", "status", "env") if name == "graphics" else ("detect",)
+        names = (
+            ("detect", "verify", "profile", "snapshot", "status", "env")
+            if name == "graphics"
+            else ("detect",)
+        )
         for command in names:
             action = commands.add_parser(command)
             action.add_argument("--json", action="store_true")
@@ -34,8 +39,9 @@ def main() -> int:
     try:
         if args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
-            report = select_profile(evidence, args.profile, args.api,
-                                    args.minimum, args.allow_software)
+            report = select_profile(
+                evidence, args.profile, args.api, args.minimum, args.allow_software
+            )
             if args.command == "env":
                 report = plan_environment(report, verify=args.verify)
         elif args.command == "snapshot":
@@ -53,7 +59,12 @@ def main() -> int:
     else:
         for key, value in report.items():
             print(f"{key}: {json.dumps(value, sort_keys=True)}")
-    return 3 if args.command in ("profile", "env") and report["status"] in ("unavailable", "conflict", "failed") else 0
+    return (
+        3
+        if args.command in ("profile", "env")
+        and report["status"] in ("unavailable", "conflict", "failed")
+        else 0
+    )
 
 
 if __name__ == "__main__":

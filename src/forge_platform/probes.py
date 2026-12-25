@@ -1,10 +1,11 @@
 """Bounded, read-only graphics utility probes."""
+
 import os
 import re
-import shutil
-import subprocess
 import selectors
+import shutil
 import signal
+import subprocess
 import time
 
 
@@ -28,8 +29,12 @@ def parse_egl(output: str) -> list[dict]:
         if re.fullmatch(r"Device #\d+:", line):
             device = line[:-1]
         elif line.endswith(" platform:"):
-            current = {"platform": line[:-1], "device": device if line.startswith("Platform Device") else None,
-                       "status": "unverified", "contexts": {}}
+            current = {
+                "platform": line[:-1],
+                "device": device if line.startswith("Platform Device") else None,
+                "status": "unverified",
+                "contexts": {},
+            }
             records.append(current)
         elif current is not None:
             if "eglInitialize failed" in line:
@@ -38,7 +43,10 @@ def parse_egl(output: str) -> list[dict]:
                 current["egl_version"] = line.split(":", 1)[1].strip()
                 current["status"] = "available"
             else:
-                match = re.match(r"OpenGL (core|compatibility|ES) profile (vendor|renderer|version|shading language version):\s*(.*)", line)
+                match = re.match(
+                    r"OpenGL (core|compatibility|ES) profile (vendor|renderer|version|shading language version):\s*(.*)",
+                    line,
+                )
                 if match:
                     profile, field, value = match.groups()
                     context = current["contexts"].setdefault(profile, {})
@@ -51,8 +59,18 @@ def parse_egl(output: str) -> list[dict]:
 def parse_vulkan(output: str) -> dict:
     result = {"instance_version": None, "devices": []}
     current = None
-    allowed = {"apiVersion", "driverVersion", "vendorID", "deviceID", "deviceType",
-               "deviceName", "driverID", "driverName", "driverInfo", "conformanceVersion"}
+    allowed = {
+        "apiVersion",
+        "driverVersion",
+        "vendorID",
+        "deviceID",
+        "deviceType",
+        "deviceName",
+        "driverID",
+        "driverName",
+        "driverInfo",
+        "conformanceVersion",
+    }
     for line in output.splitlines():
         line = line.strip()
         if line.startswith("Vulkan Instance Version:"):
@@ -67,9 +85,13 @@ def parse_vulkan(output: str) -> dict:
     for device in result["devices"]:
         kind = device.get("deviceType", "")
         device["renderer_class"] = (
-            "software" if kind.endswith("_CPU") else
-            "virtual" if kind.endswith("_VIRTUAL_GPU") else
-            "hardware" if kind.endswith(("_INTEGRATED_GPU", "_DISCRETE_GPU")) else "unknown"
+            "software"
+            if kind.endswith("_CPU")
+            else "virtual"
+            if kind.endswith("_VIRTUAL_GPU")
+            else "hardware"
+            if kind.endswith(("_INTEGRATED_GPU", "_DISCRETE_GPU"))
+            else "unknown"
         )
     return result
 
@@ -77,7 +99,10 @@ def parse_vulkan(output: str) -> dict:
 def parse_glx(output: str) -> dict:
     result = {}
     for line in output.splitlines():
-        match = re.match(r"(OpenGL .*?(?:renderer string|version string|shading language version string)|direct rendering):\s*(.*)", line.strip())
+        match = re.match(
+            r"(OpenGL .*?(?:renderer string|version string|shading language version string)|direct rendering):\s*(.*)",
+            line.strip(),
+        )
         if match:
             key, value = match.groups()
             result[key] = value
@@ -86,8 +111,9 @@ def parse_glx(output: str) -> dict:
     return result
 
 
-def run_probe(name: str, args: list[str], timeout: float = 20,
-              environment: dict | None = None) -> tuple[dict, str]:
+def run_probe(
+    name: str, args: list[str], timeout: float = 20, environment: dict | None = None
+) -> tuple[dict, str]:
     executable = shutil.which(name)
     if not executable:
         return {"status": "unavailable", "reason": "tool_missing"}, ""
@@ -95,9 +121,13 @@ def run_probe(name: str, args: list[str], timeout: float = 20,
     data = bytearray()
     deadline = time.monotonic() + timeout
     try:
-        process = subprocess.Popen([executable, *args], stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, env=environment,
-                                   start_new_session=True)
+        process = subprocess.Popen(
+            [executable, *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=environment,
+            start_new_session=True,
+        )
     except OSError:
         return {"status": "failed", "reason": "execution_error"}, ""
     reason = None
@@ -132,8 +162,10 @@ def run_probe(name: str, args: list[str], timeout: float = 20,
         process.stdout.close()
     if reason:
         return {"status": "failed", "reason": reason}, ""
-    return {"status": "available" if process.returncode == 0 else "failed",
-            "exit_code": process.returncode}, data.decode(errors="replace")
+    return {
+        "status": "available" if process.returncode == 0 else "failed",
+        "exit_code": process.returncode,
+    }, data.decode(errors="replace")
 
 
 def verify_graphics() -> dict:
@@ -154,5 +186,10 @@ def verify_graphics() -> dict:
         glx.update(parse_glx(output))
         if glx["status"] == "available" and "OpenGL renderer string" not in glx:
             glx["status"] = "unverified"
-    return {"schema_version": 1, "egl": egl, "vulkan": vulkan, "glx": glx,
-            "qualification": "not_tested"}
+    return {
+        "schema_version": 1,
+        "egl": egl,
+        "vulkan": vulkan,
+        "glx": glx,
+        "qualification": "not_tested",
+    }

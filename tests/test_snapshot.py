@@ -1,4 +1,5 @@
 """Snapshot reuse and invalidation."""
+
 import json
 import tempfile
 import unittest
@@ -14,9 +15,11 @@ class SnapshotTests(unittest.TestCase):
         self.report = {"schema_version": 1, "egl": {}, "glx": {}, "vulkan": {}}
 
     def test_reuse_and_expiration(self):
-        with tempfile.TemporaryDirectory() as root, patch(
-            "forge_platform.snapshot.detect_graphics", return_value=self.inventory
-        ), patch("forge_platform.snapshot.verify_graphics", return_value=self.report) as probe:
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("forge_platform.snapshot.detect_graphics", return_value=self.inventory),
+            patch("forge_platform.snapshot.verify_graphics", return_value=self.report) as probe,
+        ):
             path = Path(root) / "snapshot.json"
             snapshot = capture()
             path.write_text(json.dumps(snapshot))
@@ -28,9 +31,11 @@ class SnapshotTests(unittest.TestCase):
                 load(path)
 
     def test_environment_mismatch(self):
-        with tempfile.TemporaryDirectory() as root, patch(
-            "forge_platform.snapshot.detect_graphics", return_value=self.inventory
-        ), patch("forge_platform.snapshot.verify_graphics", return_value=self.report):
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("forge_platform.snapshot.detect_graphics", return_value=self.inventory),
+            patch("forge_platform.snapshot.verify_graphics", return_value=self.report),
+        ):
             path = Path(root) / "snapshot.json"
             path.write_text(json.dumps(capture()))
             with patch.dict("os.environ", {"MESA_LOADER_DRIVER_OVERRIDE": "zink"}):

@@ -9,13 +9,18 @@ from forge_platform.probes import run_probe
 
 class EnvironmentTests(unittest.TestCase):
     def selection(self):
-        return {"api": "opengl", "minimum": "4.3", "selected":
-                {"backend": "egl", "renderer": "zink Adreno"}}
+        return {
+            "api": "opengl",
+            "minimum": "4.3",
+            "selected": {"backend": "egl", "renderer": "zink Adreno"},
+        }
 
     def test_plan_does_not_mutate(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(plan_environment(self.selection())["settings"],
-                             {"MESA_LOADER_DRIVER_OVERRIDE": "zink"})
+            self.assertEqual(
+                plan_environment(self.selection())["settings"],
+                {"MESA_LOADER_DRIVER_OVERRIDE": "zink"},
+            )
             self.assertNotIn("MESA_LOADER_DRIVER_OVERRIDE", os.environ)
 
     def test_conflict(self):
