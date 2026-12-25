@@ -3,6 +3,7 @@ import argparse
 import json
 
 from .graphics import detect_graphics
+from .probes import verify_graphics
 from .system import detect_system
 
 
@@ -12,10 +13,14 @@ def main() -> int:
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
-        detect = commands.add_parser("detect")
-        detect.add_argument("--json", action="store_true")
+        for command in (("detect", "verify") if name == "graphics" else ("detect",)):
+            action = commands.add_parser(command)
+            action.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    report = detect_system() if args.group == "system" else detect_graphics()
+    if args.command == "verify":
+        report = verify_graphics()
+    else:
+        report = detect_system() if args.group == "system" else detect_graphics()
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:

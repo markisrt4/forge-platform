@@ -14,6 +14,7 @@ def detect_system() -> dict[str, str]:
         "os": "android" if termux else platform.system().lower(),
         "distribution": "termux" if termux else release.get("ID", "unknown"),
         "architecture": platform.machine(),
-        "kernel": platform.release(),
+        "kernel": os.uname().release if hasattr(os, "uname") else platform.release(),
+        "os_version": platform.release() if termux else release.get("VERSION_ID", platform.release()),
         "session": os.environ.get("XDG_SESSION_TYPE", "unknown"),
     }
