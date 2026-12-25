@@ -3,7 +3,9 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
+import selectors
+import signal
+import time
 
 
 def classify(renderer: str) -> str:
@@ -84,23 +86,52 @@ def parse_glx(output: str) -> dict:
     return result
 
 
-def run_probe(name: str, args: list[str], timeout: float = 20) -> tuple[dict, str]:
+def run_probe(name: str, args: list[str], timeout: float = 20,
+              environment: dict | None = None) -> tuple[dict, str]:
     executable = shutil.which(name)
     if not executable:
         return {"status": "unavailable", "reason": "tool_missing"}, ""
-    # Stream to a temporary file, not an unbounded in-memory pipe.
-    with tempfile.TemporaryFile() as stream:
-        try:
-            process = subprocess.run([executable, *args], stdout=stream,
-                                     stderr=subprocess.STDOUT, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired:
-            return {"status": "failed", "reason": "timeout"}, ""
-        except OSError:
-            return {"status": "failed", "reason": "execution_error"}, ""
-        stream.seek(0)
-        data = stream.read(1024 * 1024 + 1)
-    if len(data) > 1024 * 1024:
-        return {"status": "failed", "reason": "output_limit"}, ""
+    limit = 1024 * 1024
+    data = bytearray()
+    deadline = time.monotonic() + timeout
+    try:
+        process = subprocess.Popen([executable, *args], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, env=environment,
+                                   start_new_session=True)
+    except OSError:
+        return {"status": "failed", "reason": "execution_error"}, ""
+    reason = None
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    reason = "timeout"
+                    break
+                chunk = os.read(process.stdout.fileno(), min(65536, limit + 1 - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if len(data) > limit:
+                    reason = "output_limit"
+                    break
+        if reason is None:
+            process.wait(timeout=max(0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        reason = "timeout"
+    except OSError:
+        reason = "execution_error"
+    finally:
+        if reason is not None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        process.stdout.close()
+    if reason:
+        return {"status": "failed", "reason": reason}, ""
     return {"status": "available" if process.returncode == 0 else "failed",
             "exit_code": process.returncode}, data.decode(errors="replace")
 
@@ -110,6 +141,8 @@ def verify_graphics() -> dict:
     egl["platforms"] = parse_egl(output)
     if any(p["status"] == "available" for p in egl["platforms"]):
         egl["status"] = "available" if egl.get("exit_code") == 0 else "partial"
+    elif egl["status"] == "available":
+        egl["status"] = "unverified"
     vulkan, output = run_probe("vulkaninfo", ["--summary"])
     vulkan.update(parse_vulkan(output))
     if vulkan["status"] == "available" and not vulkan["devices"]:
