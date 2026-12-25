@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from .contracts import Inventory
-
 from .graphics import detect_graphics
 from .probes import verify_graphics
 
@@ -53,7 +52,7 @@ def capture() -> dict[str, Any]:
     }
 
 
-def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict:
+def load(path: Path, max_age: float = DEFAULT_MAX_AGE) -> dict[str, Any]:
     with path.open("rb") as stream:
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
