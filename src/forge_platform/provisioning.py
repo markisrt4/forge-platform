@@ -173,8 +173,7 @@ def provision_graphics(
             return result
         lib = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr")) / "lib"
         if "mesa" in missing and any(
-            (lib / name).exists()
-            for name in ("libEGL.so", "libGL.so", "libGLESv2.so")
+            (lib / name).exists() for name in ("libEGL.so", "libGL.so", "libGLESv2.so")
         ):
             result["status"] = "unavailable"
             result["reason"] = "existing GL libraries detected outside the mesa package"

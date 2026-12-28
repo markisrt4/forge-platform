@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 import pytest
 from test_probes import EGL, VULKAN
+from test_qualification import evidence, transport
 
-from forge_platform import capture, detect_graphics, load, plan_environment, select_profile
+from forge_platform import capture, detect_graphics, load, plan_environment, qualify, select_profile
 from forge_platform.cli import main
 from forge_platform.snapshot import MAX_BYTES
 
@@ -160,3 +161,27 @@ def test_legacy_unavailable_snapshot(cached):
     snapshot["verification"]["glx"] = {"status": "unsupported"}
     path.write_text(json.dumps(snapshot))
     assert select_profile(load(path)["verification"])["selected"] is None
+
+
+def test_v1_snapshot_with_separate_qualification(cached, tmp_path, capsys):
+    path, snapshot = cached
+    inventory = snapshot["inventory"]
+    native = evidence()
+    platforms = snapshot["verification"]["egl"]["platforms"]
+    native["renderer"] = platforms[-1]["contexts"]["core"]["renderer"]
+    result_path = tmp_path / "native.json"
+    with (
+        patch("forge_platform.qualification.detect_graphics", return_value=inventory),
+        patch("forge_platform.qualification.run_probe", return_value=transport(native)) as run,
+        patch("forge_platform.profiles.detect_graphics", return_value=inventory),
+    ):
+        result_path.write_text(json.dumps(qualify(platform="device", device=0)))
+        args = ["forge-platform", "graphics", "profile", "--snapshot", str(path), "--json"]
+        with patch("sys.argv", [*args, "--qualification", str(result_path)]):
+            assert main() == 0
+        selected = json.loads(capsys.readouterr().out)
+        assert selected["qualification"] == "qualified"
+        assert selected["selected"]["device"] == "Device #0"
+        assert load(path) == snapshot
+        assert select_profile(snapshot["verification"], "virtual")["selected"]["backend"] == "glx"
+        run.assert_called_once()

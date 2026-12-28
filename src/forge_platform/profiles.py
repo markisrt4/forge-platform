@@ -102,7 +102,7 @@ def _associate(records: list[Candidate], qualifications: Sequence[Qualification]
     now = time.time()
     for record in records:
         record["qualification"] = "not_tested"
-    newest: dict[int, float] = {}
+    newest: dict[tuple[str, str, int | None], float] = {}
     for result in qualifications:
         native = validated_evidence(result, current, now)
         device = result["device"]
@@ -125,10 +125,12 @@ def _associate(records: list[Candidate], qualifications: Sequence[Qualification]
             raise ValueError("qualification does not identify a unique matching EGL path")
         candidate = paths[0]
         stamp = result["captured_at"]
-        previous = newest.get(id(candidate))
-        if previous is None or stamp > previous or (stamp == previous and native["status"] == "failed"):
-            newest[id(candidate)] = stamp
-            candidate["qualification"] = "qualified" if native["status"] == "qualified" else "failed"
+        key = (native["api"], platform, device)
+        previous = newest.get(key)
+        failed = native["status"] == "failed"
+        if previous is None or stamp > previous or (stamp == previous and failed):
+            newest[key] = stamp
+            candidate["qualification"] = "failed" if failed else "qualified"
 
 
 def select_profile(

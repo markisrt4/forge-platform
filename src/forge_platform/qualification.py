@@ -92,17 +92,17 @@ class Qualification(_Binding):
     measurement: Measurement | None
 
 
-def _decode(output: str, api: Client, platform: Platform, index: int) -> NativeEvidence:
+def _validate_native(
+    result: NativeEvidence, api: Client, platform: Platform, index: int
+) -> NativeEvidence:
     """! @brief Check the returned request, stage order and rendering evidence.
-    @param output Native JSON line.
+    @param result Structurally checked native observation.
     @param api Requested GL family.
     @param platform Requested display route.
     @param index Current enumeration index or minus one for surfaceless.
     @return Validated native report.
     @exception ValueError Malformed or inconsistent result.
-    @exception RecursionError Excessive JSON nesting.
     """
-    result = checked(json.loads(output), NativeEvidence, "native")
     minimum = "3.0" if api == "gles" else "3.3"
     if (result["api"], result["platform"], result["device"], result["requested_version"]) != (
         api,
@@ -224,7 +224,8 @@ def qualify(
     }
     if outcome["status"] == "available":
         try:
-            evidence = _decode(output, api, platform, index)
+            native = checked(json.loads(output), NativeEvidence, "native")
+            evidence = _validate_native(native, api, platform, index)
         except (ValueError, RecursionError) as error:
             report["failure_stage"] = "protocol"
             report["reason"] = f"malformed native output: {error}"
@@ -277,7 +278,7 @@ def validated_evidence(record: Qualification, current: str, now: float) -> Nativ
     native = record["evidence"]
     if not native or record["status"] not in ("qualified", "failed"):
         raise ValueError("qualification has no reusable rendering outcome")
-    _decode(json.dumps(native), record["api"], record["platform"], index)
+    _validate_native(native, record["api"], record["platform"], index)
     if (
         native["status"] != record["status"]
         or native["failure_stage"] != record["failure_stage"]
