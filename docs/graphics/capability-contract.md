@@ -1,9 +1,67 @@
-# Graphics capability contract (draft v1)
+# Graphics capability contract v1
 
-`forge-platform graphics detect --json` emits a JSON object with schema_version=1, system, devices, display, tools, acceleration, apis and qualification.
+Import the public functions from `forge_platform`. Their return types live in
+`forge_platform.contracts` and use ordinary JSON-compatible dictionaries.
+Treat returned records as read-only. No import starts discovery.
 
-Device identifiers are inventory evidence only. read_write_access is an OS permission check, not proof that a context can be created. Missing identifiers are null. Missing tools are null. An empty device list does not establish absence of a GPU.
+| Function | Result | Work performed |
+| --- | --- | --- |
+| `detect_system()` | `SystemInfo` | Read host and session metadata |
+| `detect_graphics()` | `Inventory` | Include system, DRM/KGSL nodes, display variables and tool paths |
+| `verify_graphics()` | `VerificationReport` | Run bounded diagnostics once |
+| `capture()` | `CapabilitySnapshot` | Verify once and compare environment fingerprints before and after |
+| `load(path, max_age=300)` | `CapabilitySnapshot` | Validate JSON and refresh inventory without running diagnostics |
+| `select_profile(report, profile="auto", api="opengl", minimum="0.0", allow_software=False)` | `ProfileSelection` | Rank existing evidence |
+| `plan_environment(selection, verify=False)` | `EnvironmentResult` | Propose child settings and identify conflicts |
 
-API and acceleration status remain unverified until context probes exist. Qualification remains not_tested. Future measured results will distinguish available, unavailable, unsupported, failed and unverified. Consumers must not treat unknown fields or unverified states as successful qualification.
+## Reusing one observation
 
-The contract is provisional until FP-G08 acceptance. No consumer migration yet.
+```python
+import json
+from pathlib import Path
+
+from forge_platform import capture, load, plan_environment, select_profile
+
+path = Path("graphics.json")
+snapshot = capture()
+path.write_text(json.dumps(snapshot), encoding="utf-8")
+
+# A later process can load the same evidence.
+cached = load(path)
+inventory = cached["inventory"]
+report = cached["verification"]
+desktop = select_profile(report, "hardware", "opengl", "4.3")
+vulkan = select_profile(report, api="vulkan")
+proposal = plan_environment(desktop)
+```
+
+Within one process use the captured dictionary directly. Check `selected` for
+None, including in diagnostic mode. A proposal never mutates the parent.
+Only use settings for a child after checking its status and conflicts.
+Explicit `verify=True` can run another EGL diagnostic for a conflict-free
+Zink proposal. Invalid selection arguments and rejected snapshots raise
+`ValueError`. File access failures can raise `OSError`.
+
+## Evidence and status
+
+Inventory reports API and acceleration status as `unverified`. Node access
+reflects process permissions. Missing identifiers and tools are null. An
+empty list can reflect restricted visibility.
+
+| Status | Interpretation |
+| --- | --- |
+| `unavailable` | A prerequisite such as a utility or X11 display was absent |
+| `unsupported` | Explicit lack of support, reserved for producers with that evidence |
+| `failed` | Execution or initialization failed |
+| `unverified` | No usable observation was established |
+| `partial` | EGL initialization succeeded somewhere despite a nonzero utility exit |
+| `available` | Evidence exists at the level of the specific record |
+
+EGL availability describes initialization. A version and renderer in an EGL
+profile or GLX report support a `context_observed` candidate. Vulkan
+`device_enumerated` identifies a physical device and advertised version.
+Renderer classes are heuristic. Unknown results are diagnostic-only.
+All v1 qualification fields remain `not_tested`. No probe submits rendering
+work, checks pixels or qualifies a consumer context.
+
+See [snapshot validation](snapshots.md) and [probe limits](probes.md).

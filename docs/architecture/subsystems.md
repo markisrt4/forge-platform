@@ -19,3 +19,14 @@ git diff --exit-code 1a32946d15dedf1a2fa75ab6712402fab7c15f43 HEAD -- deploy sou
 ```
 
 Any intentional exception requires separate approval. Do not migrate existing deployment commands in this feature.
+
+## Graphics discovery and reuse
+
+The [Python interface](../graphics/capability-contract.md) and CLI share the
+same discovery functions. Inventory reads host metadata independently of
+diagnostic execution. Snapshot capture combines both and checks for changes.
+Loading checks nested records against the same typed contracts used by
+producers, then checks the current environment. Selection and environment
+planning consume existing evidence. Only explicit proposal verification can
+run an additional diagnostic. Consumers retain responsibility for creating
+and qualifying their own rendering contexts.
