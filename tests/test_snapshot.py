@@ -21,7 +21,8 @@ def cached(tmp_path):
         patch("shutil.which", return_value=None),
         patch("forge_platform.snapshot.time.time", return_value=1000),
         patch(
-            "forge_platform.snapshot.detect_graphics", return_value=detect_graphics(tmp_path, tmp_path)
+            "forge_platform.snapshot.detect_graphics",
+            return_value=detect_graphics(tmp_path, tmp_path),
         ),
         patch(
             "forge_platform.probes.run_probe",

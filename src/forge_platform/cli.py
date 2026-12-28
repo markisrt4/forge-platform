@@ -42,6 +42,7 @@ def main() -> int:
                 action.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     report: Mapping[str, object]
+    exit_code = 0
     try:
         if args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
@@ -49,9 +50,14 @@ def main() -> int:
                 evidence, args.profile, args.api, args.minimum, args.allow_software
             )
             if args.command == "env":
-                report = plan_environment(selection, verify=args.verify)
+                proposal = plan_environment(selection, verify=args.verify)
+                report = proposal
+                if proposal["status"] in ("unavailable", "conflict", "failed"):
+                    exit_code = 3
             else:
                 report = selection
+                if selection["status"] == "unavailable":
+                    exit_code = 3
         elif args.command == "snapshot":
             report = capture()
         elif args.command == "status":
@@ -67,12 +73,7 @@ def main() -> int:
     else:
         for key, value in report.items():
             print(f"{key}: {json.dumps(value, sort_keys=True)}")
-    return (
-        3
-        if args.command in ("profile", "env")
-        and report["status"] in ("unavailable", "conflict", "failed")
-        else 0
-    )
+    return exit_code
 
 
 if __name__ == "__main__":

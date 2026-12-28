@@ -1,9 +1,16 @@
 """! @brief Runtime checks for the JSON types used by graphics contracts."""
 
 from types import UnionType
-from typing import Literal, TypeVar, cast, get_args, get_origin, is_typeddict
+from typing import Literal, Protocol, TypeVar, cast, get_args, get_origin, is_typeddict
 
 _T = TypeVar("_T")
+
+
+class _TypedDictMetadata(Protocol):
+    """! @brief Runtime metadata exposed by a TypedDict schema."""
+
+    __required_keys__: frozenset[str]
+    __annotations__: dict[str, object]
 
 
 def _validate(value: object, schema: object, path: str) -> None:
@@ -18,10 +25,12 @@ def _validate(value: object, schema: object, path: str) -> None:
     if is_typeddict(schema):
         if not isinstance(value, dict):
             raise ValueError(f"{path}: expected object")
-        for key, annotation in schema.__annotations__.items():
+        metadata = cast(_TypedDictMetadata, schema)
+        required_keys = metadata.__required_keys__
+        for key, annotation in metadata.__annotations__.items():
             if key in value:
                 _validate(value[key], annotation, f"{path}.{key}")
-            elif key in schema.__required_keys__:
+            elif key in required_keys:
                 raise ValueError(f"{path}.{key}: missing required field")
         return
     if origin is dict and isinstance(value, dict):
@@ -33,10 +42,14 @@ def _validate(value: object, schema: object, path: str) -> None:
         for index, item in enumerate(value):
             _validate(item, args[0], f"{path}[{index}]")
         return
-    if origin is UnionType and type(None) in args:
-        if value is not None:
-            _validate(value, args[0], path)
-        return
+    if origin is UnionType:
+        for option in args:
+            try:
+                _validate(value, option, path)
+            except ValueError:
+                continue
+            return
+        raise ValueError(f"{path}: expected one of {args}")
     if origin is Literal:
         if any(type(value) is type(option) and value == option for option in args):
             return
