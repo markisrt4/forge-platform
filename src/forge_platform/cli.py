@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .environment import plan_environment
 from .graphics import detect_graphics
+from .location.cli import add_location_commands, location_report
 from .probes import verify_graphics
 from .profiles import APIS, PROFILES, select_profile
 from .provisioning import GROUPS, provision_graphics
@@ -58,11 +59,14 @@ def main() -> int:
                 action.add_argument("--probe", default="forge-egl-probe")
             if command == "env":
                 action.add_argument("--verify", action="store_true")
+    add_location_commands(groups.add_parser("location"))
     args = parser.parse_args()
     report: Mapping[str, object]
     exit_code = 0
     try:
-        if args.command in ("profile", "env"):
+        if args.group == "location":
+            report, exit_code = location_report(args)
+        elif args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
             selection = select_profile(
                 evidence,
