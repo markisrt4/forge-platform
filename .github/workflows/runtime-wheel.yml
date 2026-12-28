@@ -1,0 +1,48 @@
+name: Runtime wheel certification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'pyproject.toml'
+      - 'scripts/verify_wheel.py'
+      - 'scripts/qualify_wheel.sh'
+      - '.github/workflows/runtime-wheel.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build tooling
+        run: python -m pip install build
+      - name: Build and certify exact artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime-wheel"
+          artifact="$RUNNER_TEMP/runtime-wheel"
+          python -m build --wheel --outdir "$artifact"
+          python scripts/verify_wheel.py "$artifact"/*.whl
+          python -m venv "$RUNNER_TEMP/runtime-qualification"
+          runtime="$RUNNER_TEMP/runtime-qualification/bin/python"
+          "$runtime" -m pip install --no-index --no-deps "$artifact"/*.whl
+          "$runtime" -m pip check
+          cd "$artifact"
+          "$runtime" -I -c 'from forge_platform.performance import LinuxPerformanceBackend, resource_bounds; s = LinuxPerformanceBackend().snapshot(); assert s.schema_version == 1; print(resource_bounds(s))'
+          sha256sum *.whl > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_REVISION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-platform-runtime-wheel
+          path: ${{ runner.temp }}/runtime-wheel/
+          if-no-files-found: error
