@@ -12,6 +12,7 @@ class PerformanceBackend(Protocol):
 
     def snapshot(self, pid: int | None = None) -> PerformanceSnapshot:
         """! @brief Collect a timestamped observation of selected resource categories.
+        @param self Current configuration or measurement provider instance.
         @param pid Target process identifier; None selects the observer where supported.
         @return Versioned resource snapshot.
         """

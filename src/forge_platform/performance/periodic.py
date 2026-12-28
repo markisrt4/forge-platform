@@ -31,6 +31,7 @@ class SamplingConfig:
 
     def __post_init__(self) -> None:
         """! @brief Validate configuration values.
+        @param self Current configuration or measurement provider instance.
         """
         if not math.isfinite(self.interval_seconds) or not 1e-9 <= self.interval_seconds <= 86400:
             raise ValueError("Interval must be between one nanosecond and one day")

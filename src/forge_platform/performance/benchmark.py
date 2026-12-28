@@ -29,6 +29,7 @@ class BenchmarkConfig:
 
     def __post_init__(self) -> None:
         """! @brief Validate configuration values.
+        @param self Current configuration or measurement provider instance.
         """
         if self.warmups < 0 or self.repetitions < 1:
             raise ValueError("Expected nonnegative warmups and positive repetitions")
