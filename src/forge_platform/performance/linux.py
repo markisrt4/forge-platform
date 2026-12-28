@@ -1,4 +1,4 @@
-"""Read-only Linux and Android resource measurements from procfs and sysfs."""
+"""! @brief Read-only Linux and Android resource measurements from procfs and sysfs."""
 
 import os
 import time
@@ -45,7 +45,8 @@ def _sysconf(name: str) -> int | None:
 
 
 class LinuxPerformanceBackend:
-    """Collect host and selected-process metrics without elevated permissions."""
+    """! @brief Collect host and selected-process metrics without elevated permissions.
+    """
 
     def __init__(
         self,
@@ -54,11 +55,19 @@ class LinuxPerformanceBackend:
         *,
         clock: Callable[[], int] = time.monotonic_ns,
     ) -> None:
+        """! @brief Initialize measurement sources and monotonic clock.
+        @param proc_root Configurable procfs root.
+        @param sys_root Configurable sysfs root.
+        @param clock Monotonic clock returning nanoseconds.
+        """
         self.proc_root = proc_root
         self.sys_root = sys_root
         self.clock = clock
 
     def cpu(self) -> CpuSnapshot:
+        """! @brief Collect observer CPU counters and affinity.
+        @return CPU counters and availability.
+        """
         logical_count = os.cpu_count()
         try:
             affinity = tuple(sorted(os.sched_getaffinity(0))) or None
@@ -113,6 +122,9 @@ class LinuxPerformanceBackend:
         )
 
     def memory(self) -> MemorySnapshot:
+        """! @brief Collect physical memory and swap counters.
+        @return Memory and swap counters.
+        """
         values = _kib_values(_read(self.proc_root / "meminfo"))
         metrics = tuple(
             values.get(key) for key in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree")
@@ -133,6 +145,9 @@ class LinuxPerformanceBackend:
         )
 
     def thermal(self) -> ThermalSnapshot:
+        """! @brief Collect and classify thermal readings.
+        @return Classified thermal observations.
+        """
         root = self.sys_root / "class" / "thermal"
         try:
             zones = sorted(root.glob("thermal_zone*"))
@@ -166,6 +181,10 @@ class LinuxPerformanceBackend:
         )
 
     def process(self, pid: int) -> ProcessSnapshot:
+        """! @brief Collect selected process counters and identity.
+        @param pid Target process identifier; None selects the observer where supported.
+        @return Selected process measurements and availability.
+        """
         if pid <= 0:
             raise ValueError("PID must be positive")
         root = self.proc_root / str(pid)
@@ -208,11 +227,20 @@ class LinuxPerformanceBackend:
         )
 
     def process_tree(self, pid: int) -> ProcessTree:
+        """! @brief Collect visible descendants of a selected process.
+        @param pid Target process identifier; None selects the observer where supported.
+        @return Visible process-tree measurements.
+        """
         return tree.collect(self.proc_root, pid, self.process)
 
     def snapshot(
         self, pid: int | None = None, *, categories: Iterable[Category] = CATEGORIES
     ) -> PerformanceSnapshot:
+        """! @brief Collect a timestamped observation of selected resource categories.
+        @param pid Target process identifier; None selects the observer where supported.
+        @param categories Resource categories selected for collection.
+        @return Versioned resource snapshot.
+        """
         start = self.clock()
         selected = frozenset(categories)
         if selected.difference(ALL_CATEGORIES):

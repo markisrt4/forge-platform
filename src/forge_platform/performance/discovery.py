@@ -1,4 +1,4 @@
-"""Linux CPU layout and host contention."""
+"""! @brief Linux CPU layout and host contention."""
 
 import math
 from pathlib import Path
@@ -8,6 +8,10 @@ from .models import CpuCore, CpuTopology, FrequencyPolicy, LoadAverage, Pressure
 
 
 def topology(sys: Path) -> CpuTopology:
+    """! @brief Discover CPU topology and frequency policies.
+    @param sys Sysfs root directory.
+    @return Discovered CPU topology.
+    """
     root = sys / "devices/system/cpu"
     possible = cpu_list(_read(root / "possible"))
     present = cpu_list(_read(root / "present"))
@@ -47,6 +51,10 @@ def topology(sys: Path) -> CpuTopology:
 
 
 def load_average(proc: Path) -> LoadAverage | None:
+    """! @brief Read available system load averages.
+    @param proc Procfs root directory.
+    @return Load averages or None.
+    """
     try:
         one, five, fifteen = map(float, (_read(proc / "loadavg") or "").split()[:3])
     except ValueError:
@@ -57,6 +65,10 @@ def load_average(proc: Path) -> LoadAverage | None:
 
 
 def pressure(proc: Path) -> tuple[Pressure, ...]:
+    """! @brief Read available pressure stall statistics.
+    @param proc Procfs root directory.
+    @return Available pressure observations.
+    """
     rows = []
     for resource in ("cpu", "memory", "io"):
         for line in (_read(proc / "pressure" / resource) or "").splitlines():

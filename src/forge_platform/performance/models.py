@@ -1,4 +1,4 @@
-"""Versioned platform resource measurement contracts."""
+"""! @brief Versioned platform resource measurement contracts."""
 
 from dataclasses import dataclass
 from typing import Literal
@@ -26,6 +26,8 @@ ALL_CATEGORIES: tuple[Category, ...] = (
 
 @dataclass(frozen=True)
 class CpuCore:
+    """! @brief Describe a logical CPU and physical topology identifiers.
+    """
     cpu: int
     package_id: int | None
     core_id: int | None
@@ -36,6 +38,8 @@ class CpuCore:
 
 @dataclass(frozen=True)
 class FrequencyPolicy:
+    """! @brief Describe CPU frequency limits in kHz and governor.
+    """
     name: str
     cpus: tuple[int, ...] | None
     current_khz: int | None
@@ -46,6 +50,8 @@ class FrequencyPolicy:
 
 @dataclass(frozen=True)
 class CpuTopology:
+    """! @brief Describe visible CPU masks, cores and frequency policies.
+    """
     possible: tuple[int, ...] | None
     present: tuple[int, ...] | None
     online: tuple[int, ...] | None
@@ -55,6 +61,8 @@ class CpuTopology:
 
 @dataclass(frozen=True)
 class CgroupSnapshot:
+    """! @brief Report visible control-group constraints and consumption.
+    """
     status: Availability
     mode: Literal["v1", "v2", "hybrid"] | None = None
     quota_cpus: float | None = None
@@ -71,6 +79,8 @@ class CgroupSnapshot:
 
 @dataclass(frozen=True)
 class LoadAverage:
+    """! @brief Report one, five and fifteen minute load averages.
+    """
     one: float
     five: float
     fifteen: float
@@ -78,6 +88,8 @@ class LoadAverage:
 
 @dataclass(frozen=True)
 class Pressure:
+    """! @brief Report pressure stall averages and cumulative microseconds.
+    """
     resource: str
     scope: Literal["some", "full"]
     avg10: float
@@ -88,6 +100,8 @@ class Pressure:
 
 @dataclass(frozen=True)
 class ThermalReading:
+    """! @brief Preserve raw thermal readings and classifications.
+    """
     zone: str
     name: str | None
     raw: int
@@ -96,6 +110,8 @@ class ThermalReading:
 
 @dataclass(frozen=True)
 class CpuSnapshot:
+    """! @brief Report CPU availability, affinity and cumulative ticks.
+    """
     status: Availability
     logical_count: int | None
     affinity_count: int | None
@@ -108,6 +124,8 @@ class CpuSnapshot:
 
 @dataclass(frozen=True)
 class MemorySnapshot:
+    """! @brief Report memory and swap quantities in bytes.
+    """
     status: Availability
     total_bytes: int | None
     available_bytes: int | None
@@ -118,6 +136,8 @@ class MemorySnapshot:
 
 @dataclass(frozen=True)
 class ThermalSensor:
+    """! @brief Report usable sensor temperature in degrees Celsius.
+    """
     zone: str
     name: str | None
     temperature_celsius: float
@@ -125,6 +145,8 @@ class ThermalSensor:
 
 @dataclass(frozen=True)
 class ThermalSnapshot:
+    """! @brief Report classified thermal observations.
+    """
     status: Availability
     sensors: tuple[ThermalSensor, ...]
     reason: str | None = None
@@ -135,6 +157,8 @@ class ThermalSnapshot:
 
 @dataclass(frozen=True)
 class ProcessSnapshot:
+    """! @brief Report process identity, CPU seconds, memory bytes and threads.
+    """
     status: Availability
     pid: int
     start_ticks: int | None
@@ -147,6 +171,8 @@ class ProcessSnapshot:
 
 @dataclass(frozen=True)
 class TreeMember:
+    """! @brief Associate process measurements with parent PID and I/O bytes.
+    """
     process: ProcessSnapshot
     parent_pid: int
     read_bytes: int | None
@@ -155,6 +181,8 @@ class TreeMember:
 
 @dataclass(frozen=True)
 class ProcessTree:
+    """! @brief Aggregate visible descendants; summed RSS is not unique memory.
+    """
     status: Availability
     root_pid: int
     members: tuple[TreeMember, ...]
@@ -169,6 +197,8 @@ class ProcessTree:
 
 @dataclass(frozen=True)
 class TreeDelta:
+    """! @brief Report matched-process changes and lifecycle incompleteness.
+    """
     matched: int
     disappeared: int
     appeared: int
@@ -180,6 +210,8 @@ class TreeDelta:
 
 @dataclass(frozen=True)
 class PerformanceSnapshot:
+    """! @brief Represent a versioned resource observation with monotonic timing.
+    """
     schema_version: int
     backend: str
     monotonic_ns: int
@@ -198,6 +230,8 @@ class PerformanceSnapshot:
 
 @dataclass(frozen=True)
 class PerformanceDelta:
+    """! @brief Represent changes between compatible observations.
+    """
     schema_version: int
     elapsed_seconds: float
     cpu_busy_percent: float | None

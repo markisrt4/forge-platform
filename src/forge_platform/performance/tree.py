@@ -1,4 +1,4 @@
-"""Visible Linux descendants, keyed by PID and kernel start time."""
+"""! @brief Visible Linux descendants, keyed by PID and kernel start time."""
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -25,6 +25,12 @@ def _sum(values: Iterable[int | None]) -> int | None:
 
 
 def collect(proc: Path, pid: int, read_process: Callable[[int], ProcessSnapshot]) -> ProcessTree:
+    """! @brief Discover and measure visible descendants using process identities.
+    @param proc Procfs root directory.
+    @param pid Target process identifier; None selects the observer where supported.
+    @param read_process Callable collecting an individual process.
+    @return Visible process-tree measurements.
+    """
     if pid <= 0:
         raise ValueError("PID must be positive")
     unavailable = ProcessTree("unavailable", pid, (), reason="Root identity unavailable or changed")
@@ -101,6 +107,12 @@ def _index(tree: ProcessTree) -> dict[tuple[int, int], TreeMember]:
 
 
 def changes(old: ProcessTree | None, new: ProcessTree | None, elapsed: float) -> TreeDelta | None:
+    """! @brief Compute matched-process deltas and identify incomplete accounting.
+    @param old Earlier process-tree observation.
+    @param new Later process-tree observation.
+    @param elapsed Elapsed interval in seconds.
+    @return Matched-process changes or None for incompatible identities.
+    """
     if not old or not new or old.root_pid != new.root_pid:
         return None
     before, after = _index(old), _index(new)

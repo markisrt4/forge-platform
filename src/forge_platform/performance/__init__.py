@@ -1,4 +1,4 @@
-"""Adapter-independent platform performance discovery and measurement."""
+"""! @brief Adapter-independent platform performance discovery and measurement."""
 
 from .benchmark import BenchmarkConfig, BenchmarkReport, benchmark
 from .capacity import ResourceBounds, resource_bounds

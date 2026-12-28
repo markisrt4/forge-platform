@@ -1,4 +1,4 @@
-"""Policy-free resource bounds for the calling process."""
+"""! @brief Policy-free resource bounds for the calling process."""
 
 from dataclasses import dataclass
 
@@ -7,6 +7,8 @@ from .models import PerformanceSnapshot
 
 @dataclass(frozen=True)
 class ResourceBounds:
+    """! @brief Report visible resource ceilings without execution policy.
+    """
     effective_cpus: float | None
     physical_cores: int | None
     available_bytes: int | None
@@ -15,7 +17,10 @@ class ResourceBounds:
 
 
 def resource_bounds(sample: PerformanceSnapshot) -> ResourceBounds:
-    """Intersect visible CPU masks and independently measured memory ceilings."""
+    """! @brief Intersect visible CPU masks and independently measured memory ceilings.
+    @param sample Resource observation used to derive bounds.
+    @return Visible resource ceilings; unknown values remain None.
+    """
     group = sample.cgroup
     layout = sample.topology
     masks = (

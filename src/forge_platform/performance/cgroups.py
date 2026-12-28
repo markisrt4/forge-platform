@@ -1,4 +1,4 @@
-"""Resolve the observer's controller paths within its visible mount namespace."""
+"""! @brief Resolve the observer's controller paths within its visible mount namespace."""
 
 import re
 from collections.abc import Iterator
@@ -52,6 +52,11 @@ def _quota(path: Path, legacy: bool) -> float | None:
 
 
 def discover(proc: Path, sys: Path) -> CgroupSnapshot:
+    """! @brief Discover visible cgroup constraints.
+    @param proc Procfs root directory.
+    @param sys Sysfs root directory.
+    @return Visible cgroup constraints.
+    """
     members: dict[str, Path] = {}
     for line in (_read(proc / "self/cgroup") or "").splitlines():
         fields = line.split(":", 2)

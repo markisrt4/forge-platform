@@ -1,4 +1,4 @@
-"""Standalone performance diagnostics pending integration into the runtime CLI."""
+"""! @brief Standalone performance diagnostics pending integration into the runtime CLI."""
 
 import argparse
 import json
@@ -30,6 +30,9 @@ def _interval(value: str) -> float:
 
 
 def main() -> int:
+    """! @brief Execute the performance reporting CLI.
+    @return Command exit status.
+    """
     parser = argparse.ArgumentParser(prog="forge-platform performance")
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("capacity", "snapshot", "sample", "monitor", "benchmark"):

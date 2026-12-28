@@ -1,4 +1,4 @@
-"""Best-effort kernel file readers."""
+"""! @brief Best-effort kernel file readers."""
 
 from pathlib import Path
 
@@ -19,10 +19,18 @@ def _nonnegative(value: str) -> int | None:
 
 
 def number(path: Path) -> int | None:
+    """! @brief Read a nonnegative numeric kernel counter.
+    @param path Path to the kernel counter.
+    @return Parsed counter or None.
+    """
     return _nonnegative(_read(path) or "")
 
 
 def cpu_list(text: str | None) -> tuple[int, ...] | None:
+    """! @brief Parse kernel CPU identifiers.
+    @param text Kernel textual representation.
+    @return Parsed CPU identifiers or None.
+    """
     ids: set[int] = set()
     for token in (text or "").replace(",", " ").split():
         first, dash, last = token.partition("-")

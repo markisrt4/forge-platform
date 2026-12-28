@@ -1,4 +1,4 @@
-"""Resource counter deltas; execution and worker allocation remain with adapters."""
+"""! @brief Resource counter deltas; execution and worker allocation remain with adapters."""
 
 from typing import Protocol
 
@@ -7,13 +7,23 @@ from .tree import changes
 
 
 class PerformanceBackend(Protocol):
-    """Structural interface for read-only performance providers."""
+    """! @brief Structural interface for read-only performance providers.
+    """
 
-    def snapshot(self, pid: int | None = None) -> PerformanceSnapshot: ...
+    def snapshot(self, pid: int | None = None) -> PerformanceSnapshot:
+        """! @brief Collect a timestamped observation of selected resource categories.
+        @param pid Target process identifier; None selects the observer where supported.
+        @return Versioned resource snapshot.
+        """
+        ...
 
 
 def difference(before: PerformanceSnapshot, after: PerformanceSnapshot) -> PerformanceDelta:
-    """Compute rates only when counters and process identity are comparable."""
+    """! @brief Compute rates only when counters and process identity are comparable.
+    @param before Earlier resource observation.
+    @param after Later compatible observation.
+    @return Resource delta with unavailable counters represented by None.
+    """
     if before.backend != after.backend or before.schema_version != after.schema_version:
         raise ValueError("Incompatible performance snapshots")
     elapsed = (after.monotonic_ns - before.monotonic_ns) / 1_000_000_000
