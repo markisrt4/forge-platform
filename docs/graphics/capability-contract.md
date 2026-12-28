@@ -1,7 +1,8 @@
 # Graphics capability contract v1
 
-Import the public functions from `forge_platform`. Their return types live in
-`forge_platform.contracts` and use ordinary JSON-compatible dictionaries.
+Import the public functions from `forge_platform`. Results are ordinary
+JSON-compatible dictionaries. Core types live in `forge_platform.contracts`
+with native and package results in `qualification` and `provisioning`.
 Treat returned records as read-only. No import starts discovery.
 
 | Function | Result | Work performed |
@@ -11,8 +12,11 @@ Treat returned records as read-only. No import starts discovery.
 | `verify_graphics()` | `VerificationReport` | Run bounded diagnostics once |
 | `capture()` | `CapabilitySnapshot` | Verify once and compare environment fingerprints before and after |
 | `load(path, max_age=300)` | `CapabilitySnapshot` | Validate JSON and refresh inventory without running diagnostics |
-| `select_profile(report, profile="auto", api="opengl", minimum="0.0", allow_software=False)` | `ProfileSelection` | Rank existing evidence |
+| `select_profile(report, profile="auto", api="opengl", minimum="0.0", allow_software=False, *, qualifications=())` | `ProfileSelection` | Rank existing evidence |
 | `plan_environment(selection, verify=False)` | `EnvironmentResult` | Propose child settings and identify conflicts |
+| `qualify(api="opengl", platform="surfaceless")` | `Qualification` | Run an isolated [native workload](qualification.md) |
+| `load_qualification(path)` | `Qualification` | Decode a result for validation at [selection](profiles.md) |
+| `provision_graphics(groups=("runtime",), install=False)` | `ProvisioningResult` | [Plan or explicitly install](provisioning.md) missing packages |
 
 ## Reusing one observation
 

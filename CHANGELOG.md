@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Graphics inventory, API verification and reusable version-one snapshots.
+- Optional native EGL rendering qualification and qualification-aware profiles.
+- Explicit graphics package plans for Debian, Ubuntu and Termux.
+- [Maintainer platform evidence and limitations](docs/graphics/platform-matrix.md).
+
 ## 0.1.0
 
 Initial versioned Python runtime release.

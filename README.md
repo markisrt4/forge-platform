@@ -18,3 +18,10 @@ python -m unittest discover -s tests
 Initial discovery is read-only; graphics APIs and acceleration remain unverified. Use [optional native EGL qualification](docs/graphics/qualification.md) to test rendering independently.
 
 See [architecture](docs/architecture/subsystems.md), [migration inventory](docs/graphics/migration-inventory.md) and [capability contract](docs/graphics/capability-contract.md).
+
+## Graphics integration
+
+- [Dependency planning and optional installation](docs/graphics/provisioning.md)
+- [Headless selection and consumer examples](docs/graphics/profiles.md)
+- [Snapshot reuse](docs/graphics/snapshots.md)
+- [Maintainer qualification matrix](docs/graphics/platform-matrix.md)
