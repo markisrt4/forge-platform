@@ -31,6 +31,7 @@ class CpuCore:
     core_id: int | None
     cluster_id: int | None
     capacity: int | None
+    thread_siblings: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)

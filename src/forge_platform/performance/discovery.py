@@ -24,6 +24,8 @@ def topology(sys: Path) -> CpuTopology:
                 number(info / "core_id"),
                 number(info / "cluster_id"),
                 number(base / "cpu_capacity"),
+                cpu_list(_read(info / "thread_siblings_list"))
+                or cpu_list(_read(info / "core_cpus_list")),
             )
         )
     try:

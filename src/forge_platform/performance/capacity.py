@@ -27,16 +27,23 @@ def resource_bounds(sample: PerformanceSnapshot) -> ResourceBounds:
     allowed = set.intersection(*known) if known else None
     cores = [c for c in layout.cores if allowed is None or c.cpu in allowed] if layout else []
     physical = None
-    if cores and all(c.package_id is not None and c.core_id is not None for c in cores):
-        physical = len({(c.package_id, c.core_id) for c in cores})
+    if cores and all(c.thread_siblings and c.cpu in c.thread_siblings for c in cores):
+        physical = len({tuple(sorted(c.thread_siblings or ())) for c in cores})
+    elif cores and all(c.package_id is not None and c.core_id is not None for c in cores):
+        physical = len({(c.package_id, c.cluster_id, c.core_id) for c in cores})
     memory = sample.memory.available_bytes
     swap = sample.memory.swap_free_bytes
     if group:
         bounds = [memory, group.memory_headroom_bytes, group.memory_limit_bytes]
         memory = min((v for v in bounds if v is not None), default=None)
-        if group.swap_limit_bytes is not None:
-            remaining = max(0, group.swap_limit_bytes - (group.swap_current_bytes or 0))
-            swap = min(swap, remaining) if swap is not None else remaining
+        if group.swap_limit_bytes == 0:
+            swap = 0
+        elif group.swap_limit_bytes is not None:
+            if group.swap_current_bytes is None:
+                swap = None
+            else:
+                remaining = max(0, group.swap_limit_bytes - group.swap_current_bytes)
+                swap = min(swap, remaining) if swap is not None else remaining
     pressure = next(
         (p.avg10 for p in sample.psi if p.resource == "memory" and p.scope == "some"), None
     )
