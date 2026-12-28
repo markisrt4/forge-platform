@@ -33,9 +33,8 @@ __all__ = [
     "PerformanceDelta",
     "PerformanceSnapshot",
     "ProcessTree",
-    "ResourcePeaks",
     "ResourceBounds",
-    "resource_bounds",
+    "ResourcePeaks",
     "SamplingConfig",
     "SamplingReport",
     "TreeDelta",
@@ -43,5 +42,6 @@ __all__ = [
     "Utilization",
     "benchmark",
     "difference",
+    "resource_bounds",
     "sample_periodically",
 ]

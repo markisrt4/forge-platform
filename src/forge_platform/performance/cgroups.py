@@ -111,10 +111,9 @@ def discover(proc: Path, sys: Path) -> CgroupSnapshot:
                         value = number(path / (prefix + current))
                         if limit is not None and value is not None and name in ("memory", "memsw"):
                             headroom.append(max(0, limit - value))
-                        if path == leaf:
-                            if value is not None:
-                                usage[name] = value
-                                seen.add(controller)
+                        if path == leaf and value is not None:
+                            usage[name] = value
+                            seen.add(controller)
                 if path == mount:
                     break
                 path = path.parent
