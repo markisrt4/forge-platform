@@ -1,0 +1,25 @@
+name: Forge performance quality
+on:
+  pull_request:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'pyproject.toml', 'docs/**', 'CHANGELOG.md', '.github/workflows/forge-performance-quality.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Provision pinned quality environment
+        run: bash scripts/install_forge_ci.sh
+      - name: Qualify runtime
+        run: ci/forge quality --profile full --no-fix
+      - name: Verify deployment remains untouched
+        run: git diff HEAD --exit-code -- deploy/
