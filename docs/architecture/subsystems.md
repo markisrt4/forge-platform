@@ -30,3 +30,9 @@ producers, then checks the current environment. Selection and environment
 planning consume existing evidence. Only explicit proposal verification can
 run an additional diagnostic. Consumers retain responsibility for creating
 and qualifying their own rendering contexts.
+
+[Rendering qualification](../graphics/qualification.md) runs a separately
+provisioned native executable through the bounded diagnostic runner. The
+Python boundary validates the evidence and optionally observes the child
+through the existing performance backend. Neither snapshots nor selection
+launch the native workload.

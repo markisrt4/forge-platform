@@ -15,6 +15,6 @@ forge-platform graphics detect --json
 python -m unittest discover -s tests
 ```
 
-Initial discovery is read-only; graphics APIs and acceleration remain unverified. Provisioning and context probes are not implemented yet.
+Initial discovery is read-only; graphics APIs and acceleration remain unverified. Use [optional native EGL qualification](docs/graphics/qualification.md) to test rendering independently.
 
-See [architecture](docs/architecture/subsystems.md), [migration inventory](docs/graphics/migration-inventory.md) and [draft capability contract](docs/graphics/capability-contract.md).
+See [architecture](docs/architecture/subsystems.md), [migration inventory](docs/graphics/migration-inventory.md) and [capability contract](docs/graphics/capability-contract.md).

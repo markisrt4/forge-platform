@@ -61,7 +61,8 @@ EGL availability describes initialization. A version and renderer in an EGL
 profile or GLX report support a `context_observed` candidate. Vulkan
 `device_enumerated` identifies a physical device and advertised version.
 Renderer classes are heuristic. Unknown results are diagnostic-only.
-All v1 qualification fields remain `not_tested`. No probe submits rendering
-work, checks pixels or qualifies a consumer context.
+Inventory and verification snapshots retain `qualification: not_tested`.
+[Native EGL qualification](qualification.md) returns separate evidence for
+an explicit rendering workload.
 
 See [snapshot validation](snapshots.md) and [probe limits](probes.md).
