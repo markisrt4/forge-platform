@@ -9,6 +9,7 @@ from .environment import plan_environment
 from .graphics import detect_graphics
 from .probes import verify_graphics
 from .profiles import APIS, PROFILES, select_profile
+from .provisioning import GROUPS, provision_graphics
 from .qualification import load_qualification, qualify
 from .snapshot import capture, load
 from .system import detect_system
@@ -25,7 +26,7 @@ def main() -> int:
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
         names = (
-            ("detect", "verify", "profile", "snapshot", "status", "env", "qualify")
+            ("detect", "verify", "profile", "snapshot", "status", "env", "qualify", "provision")
             if name == "graphics"
             else ("detect",)
         )
@@ -40,6 +41,11 @@ def main() -> int:
                 action.add_argument("--minimum", default="0.0")
                 action.add_argument("--allow-software", action="store_true")
                 action.add_argument("--qualification", type=Path, action="append", default=[])
+            if command == "provision":
+                action.add_argument("--group", choices=GROUPS, action="append")
+                mode = action.add_mutually_exclusive_group()
+                mode.add_argument("--dry-run", action="store_true", help="plan only (default)")
+                mode.add_argument("--install", action="store_true", help="authorize APT install")
             if command == "qualify":
                 action.add_argument("--api", choices=("opengl", "gles"), default="opengl")
                 action.add_argument(
@@ -74,6 +80,13 @@ def main() -> int:
                 report = selection
                 if selection["status"] == "unavailable":
                     exit_code = 3
+        elif args.command == "provision":
+            plan = provision_graphics(args.group or ("runtime",), install=args.install)
+            report = plan
+            if plan["status"] in ("unsupported", "unavailable"):
+                exit_code = 3
+            elif plan["status"] == "failed":
+                exit_code = 4
         elif args.command == "qualify":
             result = qualify(
                 args.api, args.platform, args.device, args.timeout, args.measure, args.probe
