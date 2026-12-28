@@ -7,8 +7,8 @@ import subprocess
 import time
 from dataclasses import asdict
 
-from .linux import LinuxPerformanceBackend
 from .benchmark import BenchmarkConfig, benchmark
+from .linux import LinuxPerformanceBackend
 from .models import ALL_CATEGORIES, CATEGORIES, SCHEMA_VERSION, PerformanceSnapshot
 from .periodic import SamplingConfig, sample_periodically
 from .sampling import difference
@@ -62,7 +62,10 @@ def main() -> int:
         if args.command == "benchmark":
             argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
             config = BenchmarkConfig(
-                args.warmups, args.repetitions, args.units, args.interval,
+                args.warmups,
+                args.repetitions,
+                args.units,
+                args.interval,
                 tuple(args.category or ("process", "tree")),
             )
             report = benchmark(argv, config, name=args.name, backend=backend)

@@ -121,10 +121,12 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(report["backend"], "linux-procfs")
         self.assertGreaterEqual(report["collection_ns"], 0)
 
-
     def test_capacity_and_nested_v2(self) -> None:
         self.write(self.proc / "self/cgroup", "0::/tenant/app")
-        self.write(self.proc / "self/mountinfo", "1 2 0:4 /tenant /sys/fs/cgroup rw - cgroup2 cgroup rw")
+        self.write(
+            self.proc / "self/mountinfo",
+            "1 2 0:4 /tenant /sys/fs/cgroup rw - cgroup2 cgroup rw",
+        )
         base = self.sys / "fs/cgroup"
         self.write(base / "cpu.max", "150000 100000")
         self.write(base / "app/cpu.max", "40000 10000")
@@ -139,8 +141,9 @@ class PerformanceTests(unittest.TestCase):
         self.write(cpu / "cpufreq/policy0/related_cpus", "0 1")
         self.write(cpu / "cpufreq/policy0/scaling_cur_freq", "800000")
         self.write(self.proc / "self/status", "Cpus_allowed_list:\t1-4")
-        with patch("os.sched_getaffinity", create=True, side_effect=PermissionError), patch(
-            "os.cpu_count", return_value=8
+        with (
+            patch("os.sched_getaffinity", create=True, side_effect=PermissionError),
+            patch("os.cpu_count", return_value=8),
         ):
             result = self.backend.snapshot()
         assert result.cgroup and result.topology
@@ -155,11 +158,14 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(result.topology.policies[0].current_khz, 800000)
 
     def test_legacy_and_hybrid(self) -> None:
-        self.write(self.proc / "self/mountinfo", (
-            "1 2 0:1 / /dev/cpuctl rw - cgroup none rw,cpu,cpuacct\n"
-            "2 3 0:2 / /dev/memcg rw - cgroup none rw,memory\n"
-            "3 4 0:3 / /sys/fs/cgroup rw - cgroup2 none rw\n"
-        ))
+        self.write(
+            self.proc / "self/mountinfo",
+            (
+                "1 2 0:1 / /dev/cpuctl rw - cgroup none rw,cpu,cpuacct\n"
+                "2 3 0:2 / /dev/memcg rw - cgroup none rw,memory\n"
+                "3 4 0:3 / /sys/fs/cgroup rw - cgroup2 none rw\n"
+            ),
+        )
         legacy = "2:cpu,cpuacct:/a/b\n3:memory:/a\n"
         self.write(self.proc / "self/cgroup", legacy)
         self.write(self.root / "dev/cpuctl/a/cpu.cfs_quota_us", "5000")
@@ -183,8 +189,13 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(hybrid.quota_cpus, 0.5)
 
     def test_thermal_classification(self) -> None:
-        zones = [("cpu", -273000), ("bcl_vbat", 4000), ("gpu-hw-trip", 99000),
-                 ("ambient", 0), ("cpu", 40000)]
+        zones = [
+            ("cpu", -273000),
+            ("bcl_vbat", 4000),
+            ("gpu-hw-trip", 99000),
+            ("ambient", 0),
+            ("cpu", 40000),
+        ]
         for i, (name, value) in enumerate(zones):
             zone = self.sys / f"class/thermal/thermal_zone{i}"
             self.write(zone / "type", name)
@@ -197,10 +208,10 @@ class PerformanceTests(unittest.TestCase):
 
     def test_contention_and_selection(self) -> None:
         self.write(self.proc / "loadavg", "0 1.25 2 1/30 8")
-        self.write(self.proc / "pressure/io", (
-            "some avg10=0 avg60=1 avg300=2 total=9\n"
-            "full avg10=nan avg60=0 avg300=0 total=0\n"
-        ))
+        self.write(
+            self.proc / "pressure/io",
+            ("some avg10=0 avg60=1 avg300=2 total=9\nfull avg10=nan avg60=0 avg300=0 total=0\n"),
+        )
         with patch.object(self.backend, "thermal", side_effect=AssertionError):
             sample = self.backend.snapshot(categories=("load", "psi"))
         assert sample.load

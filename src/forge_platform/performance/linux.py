@@ -2,25 +2,23 @@
 
 import os
 import time
-from pathlib import Path
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
-from typing import Callable
+from pathlib import Path
 
 from . import cgroups, discovery, qualcomm, tree
 from .counters import _nonnegative, _read, cpu_list
-
 from .models import (
-    SCHEMA_VERSION,
-    CATEGORIES,
     ALL_CATEGORIES,
-    ProcessTree,
-    Category,
+    CATEGORIES,
+    SCHEMA_VERSION,
     Availability,
+    Category,
     CpuSnapshot,
     MemorySnapshot,
     PerformanceSnapshot,
     ProcessSnapshot,
+    ProcessTree,
     ThermalSensor,
     ThermalSnapshot,
 )
@@ -89,14 +87,29 @@ class LinuxPerformanceBackend:
                     else "partial"
                 )
                 reason = None if status == "available" else "CPU topology incomplete"
-                return CpuSnapshot(status, logical_count, affinity_count, total, idle, reason, affinity, affinity_count or logical_count)
+                return CpuSnapshot(
+                    status,
+                    logical_count,
+                    affinity_count,
+                    total,
+                    idle,
+                    reason,
+                    affinity,
+                    affinity_count or logical_count,
+                )
             break
         status = (
             "partial" if logical_count is not None or affinity_count is not None else "unavailable"
         )
         return CpuSnapshot(
-            status, logical_count, affinity_count, None, None, "CPU counters unavailable",
-            affinity, affinity_count or logical_count
+            status,
+            logical_count,
+            affinity_count,
+            None,
+            None,
+            "CPU counters unavailable",
+            affinity,
+            affinity_count or logical_count,
         )
 
     def memory(self) -> MemorySnapshot:
@@ -111,7 +124,12 @@ class LinuxPerformanceBackend:
             "partial" if any(value is not None for value in metrics) else "unavailable"
         )
         return MemorySnapshot(
-            status, total, available, swap_total, swap_free, "Memory counters incomplete"
+            status,
+            total,
+            available,
+            swap_total,
+            swap_free,
+            "Memory counters incomplete",
         )
 
     def thermal(self) -> ThermalSnapshot:
@@ -179,7 +197,14 @@ class LinuxPerformanceBackend:
             "partial" if any(value is not None for value in values) else "unavailable"
         )
         return ProcessSnapshot(
-            status, pid, start, cpu_seconds, rss, peak, threads, "Process counters incomplete"
+            status,
+            pid,
+            start,
+            cpu_seconds,
+            rss,
+            peak,
+            threads,
+            "Process counters incomplete",
         )
 
     def process_tree(self, pid: int) -> ProcessTree:
@@ -200,7 +225,11 @@ class LinuxPerformanceBackend:
         group = cgroups.discover(self.proc_root, self.sys_root) if "cgroup" in selected else None
         if "cpu" in selected:
             cpu = self.cpu()
-            masks = (cpu.affinity, layout.online if layout else None, group.cpuset if group else None)
+            masks = (
+                cpu.affinity,
+                layout.online if layout else None,
+                group.cpuset if group else None,
+            )
             known = [set(mask) for mask in masks if mask is not None]
             bounds = [float(len(set.intersection(*known)))] if known else []
             if cpu.logical_count is not None:
@@ -210,20 +239,35 @@ class LinuxPerformanceBackend:
             cpu = replace(cpu, effective_cpus=min(bounds, default=None))
         else:
             cpu = CpuSnapshot("unavailable", None, None, None, None, skipped)
-        memory = self.memory() if "memory" in selected else MemorySnapshot(
-            "unavailable", None, None, None, None, skipped
+        memory = (
+            self.memory()
+            if "memory" in selected
+            else MemorySnapshot("unavailable", None, None, None, None, skipped)
         )
-        thermal = self.thermal() if "thermal" in selected else ThermalSnapshot(
-            "unavailable", (), skipped
+        thermal = (
+            self.thermal() if "thermal" in selected else ThermalSnapshot("unavailable", (), skipped)
         )
-        process = self.process(target) if "process" in selected else ProcessSnapshot(
-            "unavailable", target, None, None, None, None, None, skipped
+        process = (
+            self.process(target)
+            if "process" in selected
+            else ProcessSnapshot("unavailable", target, None, None, None, None, None, skipped)
         )
         descendants = self.process_tree(target) if "tree" in selected else None
         load = discovery.load_average(self.proc_root) if "load" in selected else None
         psi = discovery.pressure(self.proc_root) if "psi" in selected else ()
         return PerformanceSnapshot(
-            SCHEMA_VERSION, "linux-procfs", start, self.clock() - start,
-            cpu, memory, thermal, process, layout, group, load, psi,
-            tuple(category for category in ALL_CATEGORIES if category in selected), descendants,
+            SCHEMA_VERSION,
+            "linux-procfs",
+            start,
+            self.clock() - start,
+            cpu,
+            memory,
+            thermal,
+            process,
+            layout,
+            group,
+            load,
+            psi,
+            tuple(category for category in ALL_CATEGORIES if category in selected),
+            descendants,
         )

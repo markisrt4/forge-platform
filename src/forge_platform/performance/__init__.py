@@ -3,16 +3,34 @@
 from .benchmark import BenchmarkConfig, BenchmarkReport, benchmark
 from .linux import LinuxPerformanceBackend
 from .models import (
-    ALL_CATEGORIES, CATEGORIES, Category, PerformanceDelta, PerformanceSnapshot,
-    ProcessTree, TreeDelta, TreeMember,
+    ALL_CATEGORIES,
+    CATEGORIES,
+    Category,
+    PerformanceDelta,
+    PerformanceSnapshot,
+    ProcessTree,
+    TreeDelta,
+    TreeMember,
 )
-from .periodic import ResourcePeaks, SamplingConfig, SamplingReport, Utilization, sample_periodically
+from .periodic import (
+    ResourcePeaks,
+    SamplingConfig,
+    SamplingReport,
+    Utilization,
+    sample_periodically,
+)
 from .sampling import PerformanceBackend, difference
 
 __all__ = [
     "ALL_CATEGORIES",
+    "CATEGORIES",
     "BenchmarkConfig",
     "BenchmarkReport",
+    "Category",
+    "LinuxPerformanceBackend",
+    "PerformanceBackend",
+    "PerformanceDelta",
+    "PerformanceSnapshot",
     "ProcessTree",
     "ResourcePeaks",
     "SamplingConfig",
@@ -21,12 +39,6 @@ __all__ = [
     "TreeMember",
     "Utilization",
     "benchmark",
-    "sample_periodically",
-    "CATEGORIES",
-    "Category",
-    "LinuxPerformanceBackend",
-    "PerformanceBackend",
-    "PerformanceDelta",
-    "PerformanceSnapshot",
     "difference",
+    "sample_periodically",
 ]

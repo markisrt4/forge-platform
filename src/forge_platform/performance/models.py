@@ -5,12 +5,22 @@ from typing import Literal
 
 Availability = Literal["available", "partial", "unavailable"]
 SCHEMA_VERSION = 1
-Category = Literal["cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi", "tree"]
+Category = Literal[
+    "cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi", "tree"
+]
 CATEGORIES: tuple[Category, ...] = (
-    "cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi"
+    "cpu",
+    "topology",
+    "memory",
+    "thermal",
+    "process",
+    "cgroup",
+    "load",
+    "psi",
 )
 ALL_CATEGORIES: tuple[Category, ...] = (
-    *CATEGORIES, "tree",
+    *CATEGORIES,
+    "tree",
 )
 
 
@@ -80,8 +90,6 @@ class ThermalReading:
     name: str | None
     raw: int
     kind: Literal["temperature", "sentinel", "bcl", "hardware_trip"]
-
-
 
 
 @dataclass(frozen=True)

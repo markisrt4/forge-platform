@@ -65,7 +65,10 @@ def collect(proc: Path, pid: int, read_process: Callable[[int], ProcessSnapshot]
             continue
         member = TreeMember(process, parent, io.get("read_bytes"), io.get("write_bytes"))
         members.append(member)
-        if process.status != "available" or None in (member.read_bytes, member.write_bytes):
+        if process.status != "available" or None in (
+            member.read_bytes,
+            member.write_bytes,
+        ):
             partial = True
         for child in sorted(children[current]):
             if identities[child][1] >= start:
@@ -76,19 +79,25 @@ def collect(proc: Path, pid: int, read_process: Callable[[int], ProcessSnapshot]
         return unavailable
     cpu = [m.process.cpu_seconds for m in members if m.process.cpu_seconds is not None]
     return ProcessTree(
-        "partial" if partial else "available", pid, tuple(members),
+        "partial" if partial else "available",
+        pid,
+        tuple(members),
         sum(cpu) if cpu else None,
         _sum(m.process.rss_bytes for m in members),
         _sum(m.process.peak_rss_bytes for m in members),
         _sum(m.process.threads for m in members),
-        _sum(m.read_bytes for m in members), _sum(m.write_bytes for m in members),
+        _sum(m.read_bytes for m in members),
+        _sum(m.write_bytes for m in members),
         "Incomplete visibility or counters" if partial else None,
     )
 
 
 def _index(tree: ProcessTree) -> dict[tuple[int, int], TreeMember]:
-    return {(m.process.pid, m.process.start_ticks): m for m in tree.members
-            if m.process.start_ticks is not None}
+    return {
+        (m.process.pid, m.process.start_ticks): m
+        for m in tree.members
+        if m.process.start_ticks is not None
+    }
 
 
 def changes(old: ProcessTree | None, new: ProcessTree | None, elapsed: float) -> TreeDelta | None:
@@ -107,13 +116,23 @@ def changes(old: ProcessTree | None, new: ProcessTree | None, elapsed: float) ->
         if x is not None and y is not None and y >= x:
             cpu.append(y - x)
         for first, last, values in (
-            (a.read_bytes, b.read_bytes, reads), (a.write_bytes, b.write_bytes, writes)
+            (a.read_bytes, b.read_bytes, reads),
+            (a.write_bytes, b.write_bytes, writes),
         ):
             if first is not None and last is not None and last >= first:
                 values.append(last - first)
-    partial = (old.status != "available" or new.status != "available"
-               or before.keys() != after.keys()
-               or min(len(cpu), len(reads), len(writes)) < len(common))
-    return TreeDelta(len(common), len(before) - len(common), len(after) - len(common),
-                     100 * sum(cpu) / elapsed if cpu else None,
-                     _sum(reads), _sum(writes), partial)
+    partial = (
+        old.status != "available"
+        or new.status != "available"
+        or before.keys() != after.keys()
+        or min(len(cpu), len(reads), len(writes)) < len(common)
+    )
+    return TreeDelta(
+        len(common),
+        len(before) - len(common),
+        len(after) - len(common),
+        100 * sum(cpu) / elapsed if cpu else None,
+        _sum(reads),
+        _sum(writes),
+        partial,
+    )

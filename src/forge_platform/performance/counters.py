@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+
 def _read(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")

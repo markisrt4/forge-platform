@@ -55,8 +55,9 @@ class _Weighted:
             self.peak = _peak(self.peak, value)
 
     def report(self) -> Utilization:
-        return Utilization(self.area / self.seconds if self.seconds else None,
-                           self.peak, self.seconds)
+        return Utilization(
+            self.area / self.seconds if self.seconds else None, self.peak, self.seconds
+        )
 
 
 @dataclass(frozen=True)
@@ -121,9 +122,16 @@ class _Recorder:
 
     def report(self, cancelled: bool) -> SamplingReport:
         return SamplingReport(
-            SCHEMA_VERSION, self.count, self.elapsed, cancelled, self.peaks,
-            self.host.report(), self.process.report(), self.tree.report(),
-            tuple(self.history), self.partial,
+            SCHEMA_VERSION,
+            self.count,
+            self.elapsed,
+            cancelled,
+            self.peaks,
+            self.host.report(),
+            self.process.report(),
+            self.tree.report(),
+            tuple(self.history),
+            self.partial,
         )
 
 

@@ -71,8 +71,12 @@ class BenchmarkReport:
 def _environment(backend: LinuxPerformanceBackend) -> Environment:
     snapshot = backend.snapshot(categories=("cpu", "topology", "cgroup"))
     return Environment(
-        platform.system(), platform.release(), platform.machine(),
-        platform.python_version(), sys.implementation.name, os.cpu_count(),
+        platform.system(),
+        platform.release(),
+        platform.machine(),
+        platform.python_version(),
+        sys.implementation.name,
+        os.cpu_count(),
         snapshot.cpu.effective_cpus,
         snapshot.cgroup.memory_limit_bytes if snapshot.cgroup else None,
         time.get_clock_info("monotonic").resolution,
@@ -100,7 +104,12 @@ def benchmark(
     argv: tuple[str, ...] = ()
     if callable(workload):
         action = workload
-        label = name or getattr(action, "__qualname__", type(action).__name__)
+        qualified_name = getattr(action, "__qualname__", None)
+        label = name or (
+            qualified_name
+            if isinstance(qualified_name, str) and qualified_name
+            else type(action).__name__
+        )
     else:
         if isinstance(workload, str) or not workload:
             raise ValueError("Supply a nonempty argument vector")
@@ -125,8 +134,8 @@ def benchmark(
                 child = subprocess.Popen(argv, stdout=subprocess.DEVNULL)
             pid = child.pid if child else os.getpid()
 
-            def capture() -> PerformanceSnapshot:
-                return provider.snapshot(pid, categories=config.categories)
+            def capture(target_pid: int = pid) -> PerformanceSnapshot:
+                return provider.snapshot(target_pid, categories=config.categories)
 
             recorder = _Recorder(0)
             try:
@@ -154,10 +163,18 @@ def benchmark(
             rate = _rate(config.units_per_run, seconds) if not code else None
             trials.append(Trial(seconds, rate, code, resources))
     total = sum(run.elapsed_seconds for run in trials)
-    throughput = None if any(run.returncode for run in trials) else _rate(
-        config.units_per_run * len(trials), total
+    throughput = (
+        None
+        if any(run.returncode for run in trials)
+        else _rate(config.units_per_run * len(trials), total)
     )
     return BenchmarkReport(
-        SCHEMA_VERSION, "callable" if action is not None else "subprocess", label, config,
-        environment, tuple(trials), total, throughput,
+        SCHEMA_VERSION,
+        "callable" if action is not None else "subprocess",
+        label,
+        config,
+        environment,
+        tuple(trials),
+        total,
+        throughput,
     )

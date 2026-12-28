@@ -89,9 +89,14 @@ class WorkloadTests(unittest.TestCase):
             times.append(self.now)
             index = len(times) - 1
             sample = replace(
-                base, monotonic_ns=self.now,
-                process=replace(base.process, start_ticks=1, rss_bytes=100 - index,
-                                cpu_seconds=(0.0, 1.0, 1.0, None)[index]),
+                base,
+                monotonic_ns=self.now,
+                process=replace(
+                    base.process,
+                    start_ticks=1,
+                    rss_bytes=100 - index,
+                    cpu_seconds=(0.0, 1.0, 1.0, None)[index],
+                ),
             )
             self.now += 1_500_000_000 if index == 1 else 100_000_000
             return sample
@@ -125,8 +130,10 @@ class WorkloadTests(unittest.TestCase):
         calls: list[int] = []
         ticks = iter([0, 10**9, 10**9, 4 * 10**9])
         report = benchmark(
-            lambda: calls.append(1), BenchmarkConfig(1, 2, 10, 60, ()),
-            backend=self.backend, clock=lambda: next(ticks),
+            lambda: calls.append(1),
+            BenchmarkConfig(1, 2, 10, 60, ()),
+            backend=self.backend,
+            clock=lambda: next(ticks),
         )
         self.assertEqual(len(calls), 3)
         self.assertEqual(len(report.trials), 2)
@@ -134,10 +141,14 @@ class WorkloadTests(unittest.TestCase):
         self.assertIsNone(report.trials[0].resources.peaks.process_rss_bytes)
 
     def test_subprocess_failure_and_json(self) -> None:
-        with patch("subprocess.Popen") as spawn, patch(
-            "sys.argv", ["performance", "benchmark", "--json", "--", "tool", "-v"]
-        ), patch("sys.stdout", new_callable=io.StringIO) as output, patch(
-            "forge_platform.performance.__main__.LinuxPerformanceBackend", return_value=self.backend
+        with (
+            patch("subprocess.Popen") as spawn,
+            patch("sys.argv", ["performance", "benchmark", "--json", "--", "tool", "-v"]),
+            patch("sys.stdout", new_callable=io.StringIO) as output,
+            patch(
+                "forge_platform.performance.__main__.LinuxPerformanceBackend",
+                return_value=self.backend,
+            ),
         ):
             spawn.return_value.pid = 10
             spawn.return_value.wait.return_value = 7
