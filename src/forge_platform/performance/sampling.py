@@ -7,8 +7,7 @@ from .tree import changes
 
 
 class PerformanceBackend(Protocol):
-    """! @brief Structural interface for read-only performance providers.
-    """
+    """! @brief Structural interface for read-only performance providers."""
 
     def snapshot(self, pid: int | None = None) -> PerformanceSnapshot:
         """! @brief Collect a timestamped observation of selected resource categories.

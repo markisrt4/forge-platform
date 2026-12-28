@@ -7,8 +7,8 @@ from .models import PerformanceSnapshot
 
 @dataclass(frozen=True)
 class ResourceBounds:
-    """! @brief Report visible resource ceilings without execution policy.
-    """
+    """! @brief Report visible resource ceilings without execution policy."""
+
     effective_cpus: float | None
     physical_cores: int | None
     available_bytes: int | None

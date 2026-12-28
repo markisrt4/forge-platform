@@ -45,8 +45,7 @@ def _sysconf(name: str) -> int | None:
 
 
 class LinuxPerformanceBackend:
-    """! @brief Collect host and selected-process metrics without elevated permissions.
-    """
+    """! @brief Collect host and selected-process metrics without elevated permissions."""
 
     def __init__(
         self,

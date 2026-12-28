@@ -19,8 +19,8 @@ from .periodic import SamplingConfig, SamplingReport, _Recorder, _run
 
 @dataclass(frozen=True)
 class BenchmarkConfig:
-    """! @brief Configure workload repetitions, warmups and sampling.
-    """
+    """! @brief Configure workload repetitions, warmups and sampling."""
+
     warmups: int = 0
     repetitions: int = 1
     units_per_run: float = 1.0
@@ -28,8 +28,7 @@ class BenchmarkConfig:
     categories: tuple[Category, ...] = ("process", "tree")
 
     def __post_init__(self) -> None:
-        """! @brief Validate configuration values.
-        """
+        """! @brief Validate configuration values."""
         if self.warmups < 0 or self.repetitions < 1:
             raise ValueError("Expected nonnegative warmups and positive repetitions")
         if not math.isfinite(self.units_per_run) or self.units_per_run <= 0:
@@ -41,8 +40,8 @@ class BenchmarkConfig:
 
 @dataclass(frozen=True)
 class Environment:
-    """! @brief Describe the platform and runtime used for benchmarking.
-    """
+    """! @brief Describe the platform and runtime used for benchmarking."""
+
     system: str
     release: str
     machine: str
@@ -56,8 +55,8 @@ class Environment:
 
 @dataclass(frozen=True)
 class Trial:
-    """! @brief Report one workload execution and sampled resources.
-    """
+    """! @brief Report one workload execution and sampled resources."""
+
     elapsed_seconds: float
     units_per_second: float | None
     returncode: int | None
@@ -66,8 +65,8 @@ class Trial:
 
 @dataclass(frozen=True)
 class BenchmarkReport:
-    """! @brief Aggregate workload trials and environment metadata.
-    """
+    """! @brief Aggregate workload trials and environment metadata."""
+
     schema_version: int
     kind: Literal["callable", "subprocess"]
     name: str
