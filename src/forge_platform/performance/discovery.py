@@ -17,22 +17,30 @@ def topology(sys: Path) -> CpuTopology:
     for cpu in present or online or possible or ():
         base = root / f"cpu{cpu}"
         info = base / "topology"
-        cores.append(CpuCore(
-            cpu, number(info / "physical_package_id"), number(info / "core_id"),
-            number(info / "cluster_id"), number(base / "cpu_capacity"),
-        ))
+        cores.append(
+            CpuCore(
+                cpu,
+                number(info / "physical_package_id"),
+                number(info / "core_id"),
+                number(info / "cluster_id"),
+                number(base / "cpu_capacity"),
+            )
+        )
     try:
         paths = sorted((root / "cpufreq").glob("policy[0-9]*"))
     except OSError:
         paths = []
     for path in paths:
-        policies.append(FrequencyPolicy(
-            path.name,
-            cpu_list(_read(path / "related_cpus")) or cpu_list(_read(path / "affected_cpus")),
-            number(path / "scaling_cur_freq"), number(path / "scaling_min_freq"),
-            number(path / "scaling_max_freq"),
-            (_read(path / "scaling_governor") or "").strip() or None,
-        ))
+        policies.append(
+            FrequencyPolicy(
+                path.name,
+                cpu_list(_read(path / "related_cpus")) or cpu_list(_read(path / "affected_cpus")),
+                number(path / "scaling_cur_freq"),
+                number(path / "scaling_min_freq"),
+                number(path / "scaling_max_freq"),
+                (_read(path / "scaling_governor") or "").strip() or None,
+            )
+        )
     return CpuTopology(possible, present, online, tuple(cores), tuple(policies))
 
 
@@ -60,6 +68,7 @@ def pressure(proc: Path) -> tuple[Pressure, ...]:
             except (ValueError, KeyError):
                 continue
             if total >= 0 and all(0 <= v <= 100 for v in (a, b, c)):
-                rows.append(Pressure(resource, "some" if fields[0] == "some" else "full",
-                                     a, b, c, total))
+                rows.append(
+                    Pressure(resource, "some" if fields[0] == "some" else "full", a, b, c, total)
+                )
     return tuple(rows)

@@ -1,8 +1,9 @@
 """Resolve the observer's controller paths within its visible mount namespace."""
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator, Literal
+from typing import Literal
 
 from .counters import _nonnegative, _read, cpu_list, number
 from .models import Availability, CgroupSnapshot
@@ -116,9 +117,15 @@ def discover(proc: Path, sys: Path) -> CgroupSnapshot:
                 path = path.parent
     status: Availability = "available" if len(seen) == 3 else "partial"
     return CgroupSnapshot(
-        status, mode, min(quotas, default=None),
+        status,
+        mode,
+        min(quotas, default=None),
         tuple(sorted(allowed)) if allowed is not None else None,
-        limits.get("memory"), usage.get("memory"), limits.get("swap"), usage.get("swap"),
-        limits.get("memsw"), usage.get("memsw"),
+        limits.get("memory"),
+        usage.get("memory"),
+        limits.get("swap"),
+        usage.get("swap"),
+        limits.get("memsw"),
+        usage.get("memsw"),
         None if status == "available" else "Some controllers unavailable",
     )
