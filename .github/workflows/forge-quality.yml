@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'forge-maintenance.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
   push:
     branches: ['feature/graphics-infrastructure']
-    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'forge-maintenance.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,9 @@ jobs:
           python-version: '3.12'
       - name: Preserve independent deployment subsystem
         run: bash ci/check-deployment-boundary.sh
-      - name: Install pinned Forge CI
-        run: bash scripts/install_forge_ci.sh
-      - name: Provision dependencies
-        run: ci/forge setup --extra quality
+      - name: Provision pinned quality environment
+        env:
+          FORGE_CI_REGISTER_COMMANDS: '0'
+        run: bash ci/setup_quality_env.sh
       - name: Shared quality gate
-        run: ci/forge quality
+        run: ci/forge quality --check --plain

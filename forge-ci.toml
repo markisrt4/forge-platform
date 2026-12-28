@@ -19,3 +19,12 @@ stages = ["check", "types", "docs", "size", "test", "build"]
 [diagnostics]
 persist_logs = true
 clipboard_on_failure = true
+
+[consumer]
+extras = ["quality"]
+
+[scope]
+exclude = ["deploy", "sources"]
+
+[environment]
+termux_no_deps = true
