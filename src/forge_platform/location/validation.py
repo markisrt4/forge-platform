@@ -21,7 +21,10 @@ class FixPolicy:
             raise ValueError("At least one provider must be allowed")
 
 
-def validate_fix(fix: LocationFix, policy: FixPolicy = FixPolicy()) -> None:
+DEFAULT_FIX_POLICY = FixPolicy()
+
+
+def validate_fix(fix: LocationFix, policy: FixPolicy = DEFAULT_FIX_POLICY) -> None:
     """Raise RuntimeError with a coordinate-free rejection reason."""
     if fix.permission_granted is not True:
         raise RuntimeError("Location permission not confirmed")

@@ -4,12 +4,12 @@ import math
 import time
 
 from .contracts import LocationFix, LocationProvider
-from .validation import FixPolicy, validate_fix
+from .validation import DEFAULT_FIX_POLICY, FixPolicy, validate_fix
 
 
 def acquire_location(
     provider: LocationProvider,
-    policy: FixPolicy = FixPolicy(),
+    policy: FixPolicy = DEFAULT_FIX_POLICY,
     *,
     timeout_seconds: float = 5.0,
     poll_interval_s: float = 0.25,
