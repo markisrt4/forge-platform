@@ -41,8 +41,8 @@ Snapshots are immutable typed records with schema version 1, backend identity,
 monotonic collection timestamp and collection duration. The standalone CLI returns
 JSON for automation. Sections report `available`, `partial` or `unavailable`;
 unreadable metrics are `null`, never fabricated zero values. Thermal sensor lists
-may be empty when there are no readable sensors. These are host-level CPU and
-memory counters, not cgroup quota or effective memory-limit reports. Affinity
+may be empty when there are no readable sensors. CPU ticks and
+memory counters remain host-level. Affinity
 reflects the measuring process; PID metrics describe one process, not its descendants.
 
 | Measurement | Source | Units and semantics |
@@ -65,9 +65,46 @@ access is required; restricted Android procfs or sysfs metrics can be unavailabl
 
 - Validate on Linux x86-64/ARM64, Android/Termux and representative SBCs; quantify
   measurement overhead and report restricted metrics faithfully.
-- Add effective CPU quotas/cgroup memory limits, process-tree monitoring, repeated
+- Add process-tree monitoring, repeated
   sampling with bounded retention and peak/aggregate reporting.
 - Add benchmark contracts and storage, GPU and power measurements as optional
   platform capabilities; avoid binding core interfaces to any graphics backend.
 - Integrate the shared package and CLI, deterministic quality gates and Forge CI
   0.12.6 optional adapter. Forge CI remains functional without `forge-platform`.
+
+## Linux discovery and sampling cost
+
+The default snapshot selects all categories. For frequent samples use
+`backend.snapshot(categories=("cpu", "process"))` or repeat
+`--category cpu --category process` on either CLI command. Both endpoints of a
+sample use the same selection. Omitted collectors perform no reads. The
+`categories` tuple records the selection. Original sections retain their
+shape with an unavailable status and "Not sampled" reason when omitted.
+New sections use null or empty tuples. These additions keep schema 1 and
+the original backend protocol and positional constructors.
+
+- `cpu` reads ticks and observer affinity, falling back to Cpus_allowed_list
+  when the scheduler API is unavailable. `topology` separately reads possible,
+  present and online IDs, per-CPU package, cluster, core and kernel capacity,
+  and shared cpufreq policies with scaling frequencies in kHz and governor.
+- `cgroup` joins /proc/self/cgroup to /proc/self/mountinfo per controller.
+  Legacy controllers take precedence in hybrid mode. Discovery walks from
+  membership to the visible mount root, intersecting CPU sets and taking
+  the smallest finite quota/period ratio and byte ceilings. Current usage
+  belongs to the leaf. v1 memsw combines RAM and swap, whereas v2 swap is
+  independent. Null ceilings mean no finite bound was observed. Hidden
+  ancestors, denied files and unlimited settings can all produce this result.
+  Sibling usage can reduce available resources further.
+- Snapshot `cpu.effective_cpus` bounds logical count by the intersection of
+  observed affinity, online and cpuset IDs and by fractional quota. Include
+  cpu, topology and cgroup together for the fullest estimate. This describes
+  the observer even when --pid selects another process. It does not predict
+  throughput or account for heterogeneous core performance.
+- `load` reports host 1, 5 and 15 minute averages. `psi` retains readable
+  some/full rows for CPU, memory and I/O from /proc/pressure, with percentages
+  over 10, 60 and 300 seconds and cumulative microseconds. Android access
+  restrictions can leave individual rows or whole sources absent.
+- `thermal` preserves integer readings with zone, label and classification.
+  The isolated Qualcomm classifier excludes -273000, BCL telemetry and
+  hardware trip channels from sensors, maximum and arithmetic mean. Zero
+  remains valid. Unrecognized labels use standard millidegree semantics.

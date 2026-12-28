@@ -122,5 +122,102 @@ class PerformanceTests(unittest.TestCase):
         self.assertGreaterEqual(report["collection_ns"], 0)
 
 
+    def test_capacity_and_nested_v2(self) -> None:
+        self.write(self.proc / "self/cgroup", "0::/tenant/app")
+        self.write(self.proc / "self/mountinfo", "1 2 0:4 /tenant /sys/fs/cgroup rw - cgroup2 cgroup rw")
+        base = self.sys / "fs/cgroup"
+        self.write(base / "cpu.max", "150000 100000")
+        self.write(base / "app/cpu.max", "40000 10000")
+        self.write(base / "memory.max", "1000")
+        self.write(base / "app/memory.max", "max")
+        self.write(base / "app/memory.current", "70")
+        self.write(base / "app/memory.swap.max", "0")
+        self.write(base / "app/cpuset.cpus.effective", "1-3")
+        cpu = self.sys / "devices/system/cpu"
+        self.write(cpu / "online", "0-2")
+        self.write(cpu / "cpu1/topology/core_id", "0")
+        self.write(cpu / "cpufreq/policy0/related_cpus", "0 1")
+        self.write(cpu / "cpufreq/policy0/scaling_cur_freq", "800000")
+        self.write(self.proc / "self/status", "Cpus_allowed_list:\t1-4")
+        with patch("os.sched_getaffinity", create=True, side_effect=PermissionError), patch(
+            "os.cpu_count", return_value=8
+        ):
+            result = self.backend.snapshot()
+        assert result.cgroup and result.topology
+        self.assertEqual(result.cgroup.mode, "v2")
+        self.assertEqual(result.cgroup.memory_limit_bytes, 1000)
+        self.assertEqual(result.cgroup.memory_current_bytes, 70)
+        self.assertEqual(result.cgroup.swap_limit_bytes, 0)
+        self.assertEqual(result.cpu.effective_cpus, 1.5)
+        self.assertEqual(result.cpu.affinity, (1, 2, 3, 4))
+        self.assertEqual(result.topology.cores[1].core_id, 0)
+        self.assertEqual(result.topology.policies[0].cpus, (0, 1))
+        self.assertEqual(result.topology.policies[0].current_khz, 800000)
+
+    def test_legacy_and_hybrid(self) -> None:
+        self.write(self.proc / "self/mountinfo", (
+            "1 2 0:1 / /dev/cpuctl rw - cgroup none rw,cpu,cpuacct\n"
+            "2 3 0:2 / /dev/memcg rw - cgroup none rw,memory\n"
+            "3 4 0:3 / /sys/fs/cgroup rw - cgroup2 none rw\n"
+        ))
+        legacy = "2:cpu,cpuacct:/a/b\n3:memory:/a\n"
+        self.write(self.proc / "self/cgroup", legacy)
+        self.write(self.root / "dev/cpuctl/a/cpu.cfs_quota_us", "5000")
+        self.write(self.root / "dev/cpuctl/a/cpu.cfs_period_us", "10000")
+        self.write(self.root / "dev/cpuctl/a/b/cpu.cfs_quota_us", "-1")
+        self.write(self.root / "dev/memcg/a/memory.limit_in_bytes", "9223372036854771712")
+        self.write(self.root / "dev/memcg/a/memory.memsw.limit_in_bytes", "4096")
+        group = self.backend.snapshot().cgroup
+        assert group
+        self.assertEqual(group.mode, "v1")
+        self.assertEqual(group.quota_cpus, 0.5)
+        self.assertIsNone(group.memory_limit_bytes)
+        self.assertIsNone(group.swap_limit_bytes)
+        self.assertEqual(group.memsw_limit_bytes, 4096)
+        self.write(self.proc / "self/cgroup", legacy + "0::/other")
+        self.write(self.sys / "fs/cgroup/other/cpuset.cpus.effective", "2,4")
+        hybrid = self.backend.snapshot().cgroup
+        assert hybrid
+        self.assertEqual(hybrid.mode, "hybrid")
+        self.assertEqual(hybrid.cpuset, (2, 4))
+        self.assertEqual(hybrid.quota_cpus, 0.5)
+
+    def test_thermal_classification(self) -> None:
+        zones = [("cpu", -273000), ("bcl_vbat", 4000), ("gpu-hw-trip", 99000),
+                 ("ambient", 0), ("cpu", 40000)]
+        for i, (name, value) in enumerate(zones):
+            zone = self.sys / f"class/thermal/thermal_zone{i}"
+            self.write(zone / "type", name)
+            self.write(zone / "temp", str(value))
+        thermal = self.backend.thermal()
+        self.assertEqual([(r.name, r.raw) for r in thermal.readings], zones)
+        self.assertEqual([s.temperature_celsius for s in thermal.sensors], [0, 40])
+        self.assertEqual(thermal.mean_celsius, 20)
+        self.assertEqual(thermal.maximum_celsius, 40)
+
+    def test_contention_and_selection(self) -> None:
+        self.write(self.proc / "loadavg", "0 1.25 2 1/30 8")
+        self.write(self.proc / "pressure/io", (
+            "some avg10=0 avg60=1 avg300=2 total=9\n"
+            "full avg10=nan avg60=0 avg300=0 total=0\n"
+        ))
+        with patch.object(self.backend, "thermal", side_effect=AssertionError):
+            sample = self.backend.snapshot(categories=("load", "psi"))
+        assert sample.load
+        self.assertEqual(sample.load.five, 1.25)
+        self.assertEqual(len(sample.psi), 1)
+        self.assertEqual(sample.psi[0].total_us, 9)
+        self.assertIsNone(sample.cgroup)
+        self.assertEqual(sample.cpu.reason, "Not sampled")
+
+    def test_restricted_sources(self) -> None:
+        with patch.object(Path, "read_text", side_effect=PermissionError):
+            sample = self.backend.snapshot()
+        self.assertIsNone(sample.load)
+        self.assertEqual(sample.psi, ())
+        assert sample.cgroup
+        self.assertEqual(sample.cgroup.status, "unavailable")
+
+
 if __name__ == "__main__":
     unittest.main()

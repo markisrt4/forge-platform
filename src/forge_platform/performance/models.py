@@ -5,6 +5,80 @@ from typing import Literal
 
 Availability = Literal["available", "partial", "unavailable"]
 SCHEMA_VERSION = 1
+Category = Literal["cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi"]
+CATEGORIES: tuple[Category, ...] = (
+    "cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi"
+)
+
+
+@dataclass(frozen=True)
+class CpuCore:
+    cpu: int
+    package_id: int | None
+    core_id: int | None
+    cluster_id: int | None
+    capacity: int | None
+
+
+@dataclass(frozen=True)
+class FrequencyPolicy:
+    name: str
+    cpus: tuple[int, ...] | None
+    current_khz: int | None
+    minimum_khz: int | None
+    maximum_khz: int | None
+    governor: str | None
+
+
+@dataclass(frozen=True)
+class CpuTopology:
+    possible: tuple[int, ...] | None
+    present: tuple[int, ...] | None
+    online: tuple[int, ...] | None
+    cores: tuple[CpuCore, ...]
+    policies: tuple[FrequencyPolicy, ...]
+
+
+@dataclass(frozen=True)
+class CgroupSnapshot:
+    status: Availability
+    mode: Literal["v1", "v2", "hybrid"] | None = None
+    quota_cpus: float | None = None
+    cpuset: tuple[int, ...] | None = None
+    memory_limit_bytes: int | None = None
+    memory_current_bytes: int | None = None
+    swap_limit_bytes: int | None = None
+    swap_current_bytes: int | None = None
+    memsw_limit_bytes: int | None = None
+    memsw_current_bytes: int | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class LoadAverage:
+    one: float
+    five: float
+    fifteen: float
+
+
+@dataclass(frozen=True)
+class Pressure:
+    resource: str
+    scope: Literal["some", "full"]
+    avg10: float
+    avg60: float
+    avg300: float
+    total_us: int
+
+
+@dataclass(frozen=True)
+class ThermalReading:
+    zone: str
+    name: str | None
+    raw: int
+    kind: Literal["temperature", "sentinel", "bcl", "hardware_trip"]
+
+
 
 
 @dataclass(frozen=True)
@@ -15,6 +89,8 @@ class CpuSnapshot:
     total_ticks: int | None
     idle_ticks: int | None
     reason: str | None = None
+    affinity: tuple[int, ...] | None = None
+    effective_cpus: float | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +115,9 @@ class ThermalSnapshot:
     status: Availability
     sensors: tuple[ThermalSensor, ...]
     reason: str | None = None
+    readings: tuple[ThermalReading, ...] = ()
+    maximum_celsius: float | None = None
+    mean_celsius: float | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +142,11 @@ class PerformanceSnapshot:
     memory: MemorySnapshot
     thermal: ThermalSnapshot
     process: ProcessSnapshot
+    topology: CpuTopology | None = None
+    cgroup: CgroupSnapshot | None = None
+    load: LoadAverage | None = None
+    psi: tuple[Pressure, ...] = ()
+    categories: tuple[Category, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -3,10 +3,17 @@
 import os
 import time
 from pathlib import Path
+from collections.abc import Iterable
+from dataclasses import replace
 from typing import Callable
+
+from . import cgroups, discovery, qualcomm
+from .counters import _nonnegative, _read, cpu_list
 
 from .models import (
     SCHEMA_VERSION,
+    CATEGORIES,
+    Category,
     Availability,
     CpuSnapshot,
     MemorySnapshot,
@@ -15,21 +22,6 @@ from .models import (
     ThermalSensor,
     ThermalSnapshot,
 )
-
-
-def _read(path: Path) -> str | None:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return None
-
-
-def _nonnegative(value: str) -> int | None:
-    try:
-        number = int(value)
-    except ValueError:
-        return None
-    return number if number >= 0 else None
 
 
 def _kib_values(text: str | None) -> dict[str, int]:
@@ -52,15 +44,6 @@ def _sysconf(name: str) -> int | None:
     return value if isinstance(value, int) and value > 0 else None
 
 
-def _affinity_count() -> int | None:
-    if not hasattr(os, "sched_getaffinity"):
-        return None
-    try:
-        return len(os.sched_getaffinity(0)) or None
-    except OSError:
-        return None
-
-
 class LinuxPerformanceBackend:
     """Collect host and selected-process metrics without elevated permissions."""
 
@@ -77,7 +60,15 @@ class LinuxPerformanceBackend:
 
     def cpu(self) -> CpuSnapshot:
         logical_count = os.cpu_count()
-        affinity_count = _affinity_count()
+        try:
+            affinity = tuple(sorted(os.sched_getaffinity(0))) or None
+        except (OSError, AttributeError):
+            affinity = None
+        if affinity is None:
+            for row in (_read(self.proc_root / "self/status") or "").splitlines():
+                if row.startswith("Cpus_allowed_list:"):
+                    affinity = cpu_list(row.partition(":")[2])
+        affinity_count = len(affinity) if affinity else None
         text = _read(self.proc_root / "stat")
         status: Availability
         for line in (text or "").splitlines():
@@ -96,13 +87,14 @@ class LinuxPerformanceBackend:
                     else "partial"
                 )
                 reason = None if status == "available" else "CPU topology incomplete"
-                return CpuSnapshot(status, logical_count, affinity_count, total, idle, reason)
+                return CpuSnapshot(status, logical_count, affinity_count, total, idle, reason, affinity, affinity_count or logical_count)
             break
         status = (
             "partial" if logical_count is not None or affinity_count is not None else "unavailable"
         )
         return CpuSnapshot(
-            status, logical_count, affinity_count, None, None, "CPU counters unavailable"
+            status, logical_count, affinity_count, None, None, "CPU counters unavailable",
+            affinity, affinity_count or logical_count
         )
 
     def memory(self) -> MemorySnapshot:
@@ -128,23 +120,29 @@ class LinuxPerformanceBackend:
             zones = []
         sensors: list[ThermalSensor] = []
         missing = False
+        readings = []
         for zone in zones:
             raw = _read(zone / "temp")
             try:
-                temperature = int(raw.strip()) / 1000 if raw is not None else None
-            except ValueError:
-                temperature = None
-            if temperature is None:
+                value = int(raw or "")
+                temperature = value / 1000
+            except (ValueError, OverflowError):
                 missing = True
                 continue
-            name = _read(zone / "type")
-            sensors.append(ThermalSensor(zone.name, name.strip() if name else None, temperature))
+            name = (_read(zone / "type") or "").strip() or None
+            reading = qualcomm.classify(zone.name, name, value)
+            readings.append(reading)
+            if reading.kind == "temperature":
+                sensors.append(ThermalSensor(zone.name, name, temperature))
         if not sensors:
-            return ThermalSnapshot("unavailable", (), "No readable thermal zones")
+            return ThermalSnapshot("unavailable", (), "No usable temperatures", tuple(readings))
         return ThermalSnapshot(
             "partial" if missing else "available",
             tuple(sensors),
             "Some thermal zones unavailable" if missing else None,
+            tuple(readings),
+            max(sensor.temperature_celsius for sensor in sensors),
+            sum(sensor.temperature_celsius / len(sensors) for sensor in sensors),
         )
 
     def process(self, pid: int) -> ProcessSnapshot:
@@ -182,19 +180,44 @@ class LinuxPerformanceBackend:
             status, pid, start, cpu_seconds, rss, peak, threads, "Process counters incomplete"
         )
 
-    def snapshot(self, pid: int | None = None) -> PerformanceSnapshot:
+    def snapshot(
+        self, pid: int | None = None, *, categories: Iterable[Category] = CATEGORIES
+    ) -> PerformanceSnapshot:
         start = self.clock()
-        cpu = self.cpu()
-        memory = self.memory()
-        thermal = self.thermal()
-        process = self.process(os.getpid() if pid is None else pid)
+        selected = frozenset(categories)
+        if selected.difference(CATEGORIES):
+            raise ValueError("Unknown performance category")
+        target = os.getpid() if pid is None else pid
+        if target <= 0:
+            raise ValueError("PID must be positive")
+        skipped = "Not sampled"
+        layout = discovery.topology(self.sys_root) if "topology" in selected else None
+        group = cgroups.discover(self.proc_root, self.sys_root) if "cgroup" in selected else None
+        if "cpu" in selected:
+            cpu = self.cpu()
+            masks = (cpu.affinity, layout.online if layout else None, group.cpuset if group else None)
+            known = [set(mask) for mask in masks if mask is not None]
+            bounds = [float(len(set.intersection(*known)))] if known else []
+            if cpu.logical_count is not None:
+                bounds.append(float(cpu.logical_count))
+            if group and group.quota_cpus is not None:
+                bounds.append(group.quota_cpus)
+            cpu = replace(cpu, effective_cpus=min(bounds, default=None))
+        else:
+            cpu = CpuSnapshot("unavailable", None, None, None, None, skipped)
+        memory = self.memory() if "memory" in selected else MemorySnapshot(
+            "unavailable", None, None, None, None, skipped
+        )
+        thermal = self.thermal() if "thermal" in selected else ThermalSnapshot(
+            "unavailable", (), skipped
+        )
+        process = self.process(target) if "process" in selected else ProcessSnapshot(
+            "unavailable", target, None, None, None, None, None, skipped
+        )
+        load = discovery.load_average(self.proc_root) if "load" in selected else None
+        psi = discovery.pressure(self.proc_root) if "psi" in selected else ()
         return PerformanceSnapshot(
-            SCHEMA_VERSION,
-            "linux-procfs",
-            start,
-            self.clock() - start,
-            cpu,
-            memory,
-            thermal,
-            process,
+            SCHEMA_VERSION, "linux-procfs", start, self.clock() - start,
+            cpu, memory, thermal, process, layout, group, load, psi,
+            tuple(category for category in CATEGORIES if category in selected),
         )

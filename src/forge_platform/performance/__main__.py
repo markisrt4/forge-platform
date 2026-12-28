@@ -7,6 +7,7 @@ import time
 from dataclasses import asdict
 
 from .linux import LinuxPerformanceBackend
+from .models import CATEGORIES
 from .sampling import difference
 
 
@@ -30,15 +31,16 @@ def main() -> int:
     for command in ("snapshot", "sample"):
         action = commands.add_parser(command)
         action.add_argument("--pid", type=_positive_pid)
+        action.add_argument("--category", choices=CATEGORIES, action="append")
         action.add_argument("--json", action="store_true", help="Emit compact versioned JSON")
         if command == "sample":
             action.add_argument("--interval", type=_interval, default=1.0)
     args = parser.parse_args()
     backend = LinuxPerformanceBackend()
-    first = backend.snapshot(args.pid)
+    first = backend.snapshot(args.pid, categories=args.category or CATEGORIES)
     if args.command == "sample":
         time.sleep(args.interval)
-        second = backend.snapshot(args.pid)
+        second = backend.snapshot(args.pid, categories=args.category or CATEGORIES)
         result = {"snapshot": asdict(second), "delta": asdict(difference(first, second))}
     else:
         result = {"snapshot": asdict(first)}
