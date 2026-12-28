@@ -3,6 +3,7 @@
 from typing import Protocol
 
 from .models import SCHEMA_VERSION, PerformanceDelta, PerformanceSnapshot
+from .tree import changes
 
 
 class PerformanceBackend(Protocol):
@@ -43,4 +44,7 @@ def difference(before: PerformanceSnapshot, after: PerformanceSnapshot) -> Perfo
                 process_percent = 100 * used / elapsed
         if old.rss_bytes is not None and new.rss_bytes is not None:
             rss_change = new.rss_bytes - old.rss_bytes
-    return PerformanceDelta(SCHEMA_VERSION, elapsed, busy, process_percent, rss_change)
+    return PerformanceDelta(
+        SCHEMA_VERSION, elapsed, busy, process_percent, rss_change,
+        changes(before.tree, after.tree, elapsed),
+    )

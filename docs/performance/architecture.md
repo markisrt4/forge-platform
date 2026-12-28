@@ -65,16 +65,14 @@ access is required; restricted Android procfs or sysfs metrics can be unavailabl
 
 - Validate on Linux x86-64/ARM64, Android/Termux and representative SBCs; quantify
   measurement overhead and report restricted metrics faithfully.
-- Add process-tree monitoring, repeated
-  sampling with bounded retention and peak/aggregate reporting.
-- Add benchmark contracts and storage, GPU and power measurements as optional
+- Add storage, GPU and power measurements as optional
   platform capabilities; avoid binding core interfaces to any graphics backend.
 - Integrate the shared package and CLI, deterministic quality gates and Forge CI
   0.12.6 optional adapter. Forge CI remains functional without `forge-platform`.
 
 ## Linux discovery and sampling cost
 
-The default snapshot selects all categories. For frequent samples use
+The default snapshot selects the original CATEGORIES. Tree discovery is opt-in. For frequent samples use
 `backend.snapshot(categories=("cpu", "process"))` or repeat
 `--category cpu --category process` on either CLI command. Both endpoints of a
 sample use the same selection. Omitted collectors perform no reads. The
@@ -108,3 +106,85 @@ the original backend protocol and positional constructors.
   The isolated Qualcomm classifier excludes -273000, BCL telemetry and
   hardware trip channels from sensors, maximum and arithmetic mean. Zero
   remains valid. Unrecognized labels use standard millidegree semantics.
+
+## FP-P06 · Visible process trees
+
+Select `tree` explicitly, use `ALL_CATEGORIES`, or call
+`backend.process_tree(pid)`. The backend scans numeric procfs entries for
+parent links and reads full counters only for the root and reachable children.
+Parent links and start ticks are checked again around the reads. Collection
+is non-atomic. Permission failures, disappearing entries and missing counters
+can produce partial results. Completely hidden processes cannot be detected.
+
+Tree totals sum known member values independently. Missing contributions
+make the tree partial and an entirely missing metric remains null.
+**Summed RSS can count the same shared physical pages multiple times.**
+Summed VmHWM also combines peaks reached at different times. The monitor's
+tree RSS peak instead tracks the largest simultaneous sampled sum. None of
+these values measures unique physical memory.
+
+Tree deltas require the same root PID and start ticks. Each CPU or storage
+I/O increment uses only matching members with nondecreasing counters.
+Appeared and disappeared counts describe visibility changes, including PID
+reuse. Exited children have no final observed increment. Kernel /proc/PID/io
+accounting can include waited-for children. Treat partial rates as observations
+of comparable counters only. A full CPU corresponds to 100 percent.
+
+## FP-P07 · Periodic observation
+
+```python
+from forge_platform.performance import LinuxPerformanceBackend, SamplingConfig, sample_periodically
+
+backend = LinuxPerformanceBackend()
+report = sample_periodically(
+    lambda: backend.snapshot(categories=("cpu", "process", "tree")),
+    SamplingConfig(interval_seconds=0.25, count=20, history_limit=4),
+)
+```
+
+The first capture is immediate. Absolute monotonic deadlines skip missed
+slots after overruns. Pass a threading.Event as `cancel` to interrupt waits
+or stop before the next capture. A count of None requires a cancellation
+source. Capture itself runs to completion. A zero history limit retains only
+summaries. Peaks and utilization cover all samples, including evicted ones.
+Each CPU mean weights valid intervals by actual elapsed seconds and exposes
+its own denominator. Partial tree intervals are counted separately. Missing
+rates do not contribute elapsed time. Use the same categories for every capture.
+
+## FP-P08 · Workload measurement
+
+```python
+from forge_platform.performance import BenchmarkConfig, benchmark
+
+config = BenchmarkConfig(warmups=1, repetitions=3, units_per_run=1000)
+report = benchmark(lambda: sum(range(1000)), config, name="sum-1000")
+```
+
+Pass a sequence of argv strings to measure a subprocess without a shell.
+The caller supplies the workload, units, timing and repetition counts.
+No worker allocation, tuning, retries or performance thresholds are applied.
+Warmups are excluded. Callable exceptions, launch failures and failed
+subprocess warmups propagate. Measured nonzero exits retain their code and
+suppress trial and combined throughput. Overall throughput divides total work
+by summed measured seconds. Zero elapsed time leaves the rate unavailable.
+
+Callable timing surrounds invocation. Resources cover the interpreter,
+including observer overhead and any other descendants when tree is enabled.
+Subprocess timing includes launch through wait. Standard output is discarded
+to protect JSON and stderr is inherited. A background observer targets the
+child PID. Short runs can yield no samples and polling can miss transient
+peaks. Resource summaries retain no snapshot history. Environment metadata
+records OS, release, architecture, Python, observer capacity, memory limit
+and clock resolution once per benchmark, independent of trial categories.
+Use a descriptive name and retain workload inputs and revision externally.
+Reports omit full argv and environment variables to avoid exposing secrets.
+
+All CLI envelopes include schema_version 1. Existing snapshot and sample
+keys remain available. Monitor returns a sampling report and benchmark
+returns configuration, environment, measured trials and totals.
+
+```sh
+PYTHONPATH=src python -m forge_platform.performance sample --category tree --pid $$ --json
+PYTHONPATH=src python -m forge_platform.performance monitor --count 20 --history 4 --interval 0.25 --category process --category tree --json
+PYTHONPATH=src python -m forge_platform.performance benchmark --warmups 1 --repetitions 3 --units 1000 --json -- python -c 'sum(range(1000))'
+```

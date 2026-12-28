@@ -7,12 +7,14 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Callable
 
-from . import cgroups, discovery, qualcomm
+from . import cgroups, discovery, qualcomm, tree
 from .counters import _nonnegative, _read, cpu_list
 
 from .models import (
     SCHEMA_VERSION,
     CATEGORIES,
+    ALL_CATEGORIES,
+    ProcessTree,
     Category,
     Availability,
     CpuSnapshot,
@@ -180,12 +182,15 @@ class LinuxPerformanceBackend:
             status, pid, start, cpu_seconds, rss, peak, threads, "Process counters incomplete"
         )
 
+    def process_tree(self, pid: int) -> ProcessTree:
+        return tree.collect(self.proc_root, pid, self.process)
+
     def snapshot(
         self, pid: int | None = None, *, categories: Iterable[Category] = CATEGORIES
     ) -> PerformanceSnapshot:
         start = self.clock()
         selected = frozenset(categories)
-        if selected.difference(CATEGORIES):
+        if selected.difference(ALL_CATEGORIES):
             raise ValueError("Unknown performance category")
         target = os.getpid() if pid is None else pid
         if target <= 0:
@@ -214,10 +219,11 @@ class LinuxPerformanceBackend:
         process = self.process(target) if "process" in selected else ProcessSnapshot(
             "unavailable", target, None, None, None, None, None, skipped
         )
+        descendants = self.process_tree(target) if "tree" in selected else None
         load = discovery.load_average(self.proc_root) if "load" in selected else None
         psi = discovery.pressure(self.proc_root) if "psi" in selected else ()
         return PerformanceSnapshot(
             SCHEMA_VERSION, "linux-procfs", start, self.clock() - start,
             cpu, memory, thermal, process, layout, group, load, psi,
-            tuple(category for category in CATEGORIES if category in selected),
+            tuple(category for category in ALL_CATEGORIES if category in selected), descendants,
         )

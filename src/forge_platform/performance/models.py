@@ -5,9 +5,12 @@ from typing import Literal
 
 Availability = Literal["available", "partial", "unavailable"]
 SCHEMA_VERSION = 1
-Category = Literal["cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi"]
+Category = Literal["cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi", "tree"]
 CATEGORIES: tuple[Category, ...] = (
     "cpu", "topology", "memory", "thermal", "process", "cgroup", "load", "psi"
+)
+ALL_CATEGORIES: tuple[Category, ...] = (
+    *CATEGORIES, "tree",
 )
 
 
@@ -133,6 +136,39 @@ class ProcessSnapshot:
 
 
 @dataclass(frozen=True)
+class TreeMember:
+    process: ProcessSnapshot
+    parent_pid: int
+    read_bytes: int | None
+    write_bytes: int | None
+
+
+@dataclass(frozen=True)
+class ProcessTree:
+    status: Availability
+    root_pid: int
+    members: tuple[TreeMember, ...]
+    cpu_seconds: float | None = None
+    summed_rss_bytes: int | None = None
+    summed_peak_rss_bytes: int | None = None
+    threads: int | None = None
+    read_bytes: int | None = None
+    write_bytes: int | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class TreeDelta:
+    matched: int
+    disappeared: int
+    appeared: int
+    cpu_percent: float | None
+    read_bytes: int | None
+    write_bytes: int | None
+    partial: bool
+
+
+@dataclass(frozen=True)
 class PerformanceSnapshot:
     schema_version: int
     backend: str
@@ -147,6 +183,7 @@ class PerformanceSnapshot:
     load: LoadAverage | None = None
     psi: tuple[Pressure, ...] = ()
     categories: tuple[Category, ...] = ()
+    tree: ProcessTree | None = None
 
 
 @dataclass(frozen=True)
@@ -156,3 +193,4 @@ class PerformanceDelta:
     cpu_busy_percent: float | None
     process_cpu_percent: float | None
     process_rss_change_bytes: int | None
+    tree: TreeDelta | None = None
