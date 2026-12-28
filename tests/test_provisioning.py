@@ -108,3 +108,22 @@ def test_unsafe_plan(packages, change):
     assert "refusing" in result["reason"]
     run.assert_called_once()
     assert "--simulate" in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("options", [["--inst"], ["--dry-run", "--install"]])
+def test_cli_requires_explicit_install(packages, options):
+    _, _, calls = packages
+    args = ["forge-platform", "graphics", "provision", *options]
+    with patch("sys.argv", args), pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert not calls
+
+
+def test_cli_install(packages, capsys):
+    _, _, calls = packages
+    args = ["forge-platform", "graphics", "provision", "--install", "--json"]
+    with patch("sys.argv", args):
+        assert main() == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "installed"
+    assert sum("--assume-yes" in args for args in calls) == 1

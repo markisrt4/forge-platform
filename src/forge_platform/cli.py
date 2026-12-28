@@ -42,7 +42,8 @@ def main() -> int:
                 action.add_argument("--allow-software", action="store_true")
                 action.add_argument("--qualification", type=Path, action="append", default=[])
             if command == "provision":
-                action.add_argument("--group", choices=GROUPS, action="append")
+                action.allow_abbrev = False
+                action.add_argument("--group", dest="groups", choices=GROUPS, action="append")
                 mode = action.add_mutually_exclusive_group()
                 mode.add_argument("--dry-run", action="store_true", help="plan only (default)")
                 mode.add_argument("--install", action="store_true", help="authorize APT install")
@@ -81,7 +82,7 @@ def main() -> int:
                 if selection["status"] == "unavailable":
                     exit_code = 3
         elif args.command == "provision":
-            plan = provision_graphics(args.group or ("runtime",), install=args.install)
+            plan = provision_graphics(args.groups or ("runtime",), install=args.install)
             report = plan
             if plan["status"] in ("unsupported", "unavailable"):
                 exit_code = 3
