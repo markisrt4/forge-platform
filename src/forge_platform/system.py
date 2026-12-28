@@ -1,10 +1,15 @@
-"""Read-only host discovery."""
+"""! @brief Read-only host discovery."""
 
 import os
 import platform
 
+from .contracts import SystemInfo
 
-def detect_system() -> dict[str, str]:
+
+def detect_system() -> SystemInfo:
+    """! @brief Infer host details including Termux from the current process.
+    @return OS and session metadata with fallbacks for missing release files.
+    """
     prefix = os.environ.get("PREFIX", "")
     termux = prefix.startswith("/data/data/com.termux/files/usr")
     try:

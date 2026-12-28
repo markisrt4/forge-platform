@@ -1,9 +1,9 @@
-"""Canonical platform command line."""
+"""! @brief Canonical platform command line."""
 
 import argparse
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 from .environment import plan_environment
 from .graphics import detect_graphics
@@ -14,6 +14,10 @@ from .system import detect_system
 
 
 def main() -> int:
+    """! @brief Dispatch a platform command and print JSON or labelled fields.
+    @return Three for unsuccessful selection or planning, zero otherwise.
+    @exception SystemExit Argument, snapshot or input errors reported by argparse.
+    """
     parser = argparse.ArgumentParser(prog="forge-platform")
     groups = parser.add_subparsers(dest="group", required=True)
     for name in ("system", "graphics"):
@@ -37,7 +41,7 @@ def main() -> int:
             if command == "env":
                 action.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    report: dict[str, Any]
+    report: Mapping[str, object]
     try:
         if args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
@@ -45,9 +49,9 @@ def main() -> int:
                 evidence, args.profile, args.api, args.minimum, args.allow_software
             )
             if args.command == "env":
-                report = dict(plan_environment(selection, verify=args.verify))
+                report = plan_environment(selection, verify=args.verify)
             else:
-                report = dict(selection)
+                report = selection
         elif args.command == "snapshot":
             report = capture()
         elif args.command == "status":
@@ -55,7 +59,7 @@ def main() -> int:
         elif args.command == "verify":
             report = verify_graphics()
         else:
-            report = dict(detect_system() if args.group == "system" else detect_graphics())
+            report = detect_system() if args.group == "system" else detect_graphics()
     except (ValueError, OSError) as error:
         parser.error(str(error))
     if args.json:

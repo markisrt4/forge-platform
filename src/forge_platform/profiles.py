@@ -1,22 +1,29 @@
-"""Select measured candidates without changing the process environment."""
+"""! @brief Select measured candidates without changing the process environment."""
 
 import re
-from typing import Any
 
-from .contracts import Candidate, ProfileSelection
+from .contracts import Candidate, ProfileSelection, VerificationReport
 
 PROFILES = ("auto", "hardware", "headless", "software", "virtual", "diagnostic")
 APIS = ("opengl", "gles", "vulkan")
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
+    """! @brief Find the first dotted numeric version.
+    @param value Driver or requirement string.
+    @return Numeric components or an empty tuple for absent versions.
+    """
     match = re.search(r"\d+(?:\.\d+)+", value)
     return tuple(map(int, match.group().split("."))) if match else ()
 
 
-def candidates(report: dict[str, Any]) -> list[Candidate]:
+def candidates(report: VerificationReport) -> list[Candidate]:
+    """! @brief Extract versioned contexts and enumerated devices.
+    @param report Verification evidence to reuse.
+    @return Candidates with explicit evidence kinds, without qualification.
+    """
     records: list[Candidate] = []
-    for platform in report.get("egl", {}).get("platforms", []):
+    for platform in report["egl"]["platforms"] if "egl" in report else []:
         if platform["status"] != "available":
             continue
         for profile, context in platform["contexts"].items():
@@ -37,29 +44,29 @@ def candidates(report: dict[str, Any]) -> list[Candidate]:
                     "evidence": "context_observed",
                 }
             )
-    glx = report.get("glx", {})
-    if glx.get("status") == "available":
-        for profile, key in (
-            ("core", "OpenGL core profile version string"),
-            ("compatibility", "OpenGL version string"),
-            ("ES", "OpenGL ES profile version string"),
+    if "glx" in report and report["glx"]["status"] == "available":
+        glx = report["glx"]
+        for glx_profile, version in (
+            ("core", glx.get("OpenGL core profile version string", "")),
+            ("compatibility", glx.get("OpenGL version string", "")),
+            ("ES", glx.get("OpenGL ES profile version string", "")),
         ):
-            if version_tuple(glx.get(key, "")) and glx.get("OpenGL renderer string"):
+            if version_tuple(version) and glx.get("OpenGL renderer string"):
                 records.append(
                     {
-                        "api": "gles" if profile == "ES" else "opengl",
-                        "version": glx[key],
+                        "api": "gles" if glx_profile == "ES" else "opengl",
+                        "version": version,
                         "renderer": glx["OpenGL renderer string"],
                         "renderer_class": glx.get("renderer_class", "unknown"),
                         "backend": "glx",
                         "platform": "X11",
                         "device": None,
-                        "context_profile": profile,
+                        "context_profile": glx_profile,
                         "headless": False,
                         "evidence": "context_observed",
                     }
                 )
-    if report.get("vulkan", {}).get("status") == "available":
+    if "vulkan" in report and report["vulkan"]["status"] == "available":
         for device in report["vulkan"].get("devices", []):
             if not version_tuple(device.get("apiVersion", "")):
                 continue
@@ -81,12 +88,21 @@ def candidates(report: dict[str, Any]) -> list[Candidate]:
 
 
 def select_profile(
-    report: dict[str, Any],
+    report: VerificationReport,
     profile: str = "auto",
     api: str = "opengl",
     minimum: str = "0.0",
     allow_software: bool = False,
 ) -> ProfileSelection:
+    """! @brief Rank compatible observations without further discovery.
+    @param report Previously collected verification evidence.
+    @param profile Policy name, with diagnostic listing only.
+    @param api Requested client API.
+    @param minimum Lowest acceptable dotted version.
+    @param allow_software Permit software fallback where policy allows.
+    @return Matching candidates and optional selection.
+    @exception ValueError Invalid policy, API or version.
+    """
     if profile not in PROFILES or api not in APIS or not re.fullmatch(r"\d+(?:\.\d+)+", minimum):
         raise ValueError("invalid profile, API or minimum version")
     required = version_tuple(minimum)

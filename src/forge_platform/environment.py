@@ -1,4 +1,4 @@
-"""Explicit environment proposals, never global mutation."""
+"""! @brief Explicit environment proposals, never global mutation."""
 
 import os
 
@@ -8,6 +8,13 @@ from .profiles import select_profile
 
 
 def plan_environment(selection: ProfileSelection, verify: bool = False) -> EnvironmentResult:
+    """! @brief Propose child settings for an observed EGL Zink candidate.
+    @param selection Profile result to inspect.
+    @param verify Request a separate surfaceless child probe if conflict-free.
+    @return Settings, conflicts and optional observation without parent mutation.
+    @exception OSError Diagnostic process cleanup failed.
+    @exception ValueError Invalid selection requirements.
+    """
     candidate = selection.get("selected")
     result: EnvironmentResult = {
         "schema_version": 1,
@@ -37,7 +44,16 @@ def plan_environment(selection: ProfileSelection, verify: bool = False) -> Envir
         probe, output = run_probe("eglinfo", ["-B"], environment=environment)
         platforms = [p for p in parse_egl(output) if p["platform"] == "Surfaceless platform"]
         measured = select_profile(
-            {"egl": {"platforms": platforms}}, "hardware", selection["api"], selection["minimum"]
+            {
+                "schema_version": 1,
+                "egl": {**probe, "platforms": platforms},
+                "glx": {"status": "unverified"},
+                "vulkan": {"status": "unverified", "devices": [], "instance_version": None},
+                "qualification": "not_tested",
+            },
+            "hardware",
+            selection["api"],
+            selection["minimum"],
         )
         selected = measured["selected"]
         passed = bool(selected and selected["renderer"] == candidate["renderer"])

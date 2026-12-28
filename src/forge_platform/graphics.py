@@ -1,22 +1,32 @@
-"""Read-only graphics inventory; no context or acceleration claims."""
+"""! @brief Read-only graphics inventory; no context or acceleration claims."""
 
 import os
 import re
 import shutil
 from pathlib import Path
 
-from .contracts import Inventory
+from .contracts import GraphicsDevice, Inventory
 from .system import detect_system
 
 
 def detect_graphics(drm: Path = Path("/sys/class/drm"), dev: Path = Path("/dev")) -> Inventory:
-    devices: list[dict[str, object]] = []
+    """! @brief Inspect DRM and KGSL nodes without opening a graphics context.
+    @param drm Sysfs directory containing card entries.
+    @param dev Device root for node access checks.
+    @return Inventory with unverified acceleration and APIs.
+    """
+    devices: list[GraphicsDevice] = []
     for entry in sorted(drm.glob("card*")):
         if not re.fullmatch(r"card[0-9]+", entry.name):
             continue
         device = entry / "device"
 
         def read(name: str, device: Path = device) -> str | None:
+            """! @brief Read an optional sysfs attribute.
+            @param name Attribute filename.
+            @param device Current card device directory.
+            @return Trimmed value or None on an I/O error.
+            """
             try:
                 return (device / name).read_text().strip()
             except OSError:
