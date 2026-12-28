@@ -1,14 +1,37 @@
 name: Forge runtime quality
+
 on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'forge-maintenance.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'ci/**'
+      - 'scripts/install_forge_ci.sh'
+      - 'forge-ci.toml'
+      - 'forge-maintenance.toml'
+      - 'pyproject.toml'
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - '.github/workflows/forge-quality.yml'
   push:
-    branches: ['feature/graphics-infrastructure']
-    paths: ['src/**', 'tests/**', 'ci/**', 'scripts/install_forge_ci.sh', 'forge-ci.toml', 'forge-maintenance.toml', 'pyproject.toml', 'docs/**', '.github/workflows/forge-quality.yml']
+    branches: [main, 'feature/graphics-infrastructure']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'ci/**'
+      - 'scripts/install_forge_ci.sh'
+      - 'forge-ci.toml'
+      - 'forge-maintenance.toml'
+      - 'pyproject.toml'
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - '.github/workflows/forge-quality.yml'
+
 permissions:
   contents: read
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -18,14 +41,22 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
       - name: Preserve independent deployment subsystem
+        if: github.ref != 'refs/heads/main'
         run: bash ci/check-deployment-boundary.sh
+
       - name: Provision pinned quality environment
         env:
           FORGE_CI_REGISTER_COMMANDS: '0'
         run: bash ci/setup_quality_env.sh
-      - name: Shared quality gate
-        run: ci/forge quality --check --plain
+
+      - name: Qualify shared runtime
+        run: ci/forge quality --profile full --no-fix --plain
+
+      - name: Verify deployment remains untouched
+        run: git diff HEAD --exit-code -- deploy sources .gitmodules
