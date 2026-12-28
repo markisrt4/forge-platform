@@ -67,6 +67,7 @@ def discover(proc: Path, sys: Path) -> CgroupSnapshot:
     mode = "v1" if "" not in members else "hybrid" if len(members) > 1 else "v2"
     quotas: list[float] = []
     allowed: set[int] | None = None
+    headroom: list[int] = []
     limits: dict[str, int] = {}
     usage: dict[str, int] = {}
     seen: set[str] = set()
@@ -107,8 +108,10 @@ def discover(proc: Path, sys: Path) -> CgroupSnapshot:
                         if limit is not None:
                             limits[name] = min(limits.get(name, limit), limit)
                             seen.add(controller)
+                        value = number(path / (prefix + current))
+                        if limit is not None and value is not None and name in ("memory", "memsw"):
+                            headroom.append(max(0, limit - value))
                         if path == leaf:
-                            value = number(path / (prefix + current))
                             if value is not None:
                                 usage[name] = value
                                 seen.add(controller)
@@ -128,4 +131,5 @@ def discover(proc: Path, sys: Path) -> CgroupSnapshot:
         limits.get("memsw"),
         usage.get("memsw"),
         None if status == "available" else "Some controllers unavailable",
+        min(headroom, default=None),
     )

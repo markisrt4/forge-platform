@@ -8,6 +8,7 @@ import time
 from dataclasses import asdict
 
 from .benchmark import BenchmarkConfig, benchmark
+from .capacity import resource_bounds
 from .linux import LinuxPerformanceBackend
 from .models import ALL_CATEGORIES, CATEGORIES, SCHEMA_VERSION, PerformanceSnapshot
 from .periodic import SamplingConfig, sample_periodically
@@ -31,7 +32,7 @@ def _interval(value: str) -> float:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="forge-platform performance")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("snapshot", "sample", "monitor", "benchmark"):
+    for command in ("capacity", "snapshot", "sample", "monitor", "benchmark"):
         action = commands.add_parser(command)
         if command != "benchmark":
             action.add_argument("--pid", type=_positive_pid)
@@ -76,7 +77,9 @@ def main() -> int:
             result["monitor"] = asdict(sample_periodically(capture, options))
         else:
             first = capture()
-            if args.command == "sample":
+            if args.command == "capacity":
+                result["capacity"] = asdict(resource_bounds(first))
+            elif args.command == "sample":
                 time.sleep(args.interval)
                 second = capture()
                 result.update(snapshot=asdict(second), delta=asdict(difference(first, second)))

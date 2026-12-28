@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from threading import Event
 from typing import TypeVar
 
+from .capacity import resource_bounds
 from .models import SCHEMA_VERSION, PerformanceSnapshot
 from .sampling import difference
 
@@ -67,6 +68,10 @@ class ResourcePeaks:
     tree_summed_rss_bytes: int | None = None
     tree_threads: int | None = None
     temperature_celsius: float | None = None
+    minimum_available_bytes: int | None = None
+    tree_processes: int | None = None
+    load_one: float | None = None
+    memory_pressure_avg10: float | None = None
 
 
 @dataclass(frozen=True)
@@ -109,12 +114,18 @@ class _Recorder:
                 self.partial += 1
         peaks = self.peaks
         tree = sample.tree
+        bounds = resource_bounds(sample)
+        available = (peaks.minimum_available_bytes, bounds.available_bytes)
         self.peaks = ResourcePeaks(
             _peak(peaks.process_rss_bytes, sample.process.rss_bytes),
             _peak(peaks.process_threads, sample.process.threads),
             _peak(peaks.tree_summed_rss_bytes, tree.summed_rss_bytes if tree else None),
             _peak(peaks.tree_threads, tree.threads if tree else None),
             _peak(peaks.temperature_celsius, sample.thermal.maximum_celsius),
+            min((v for v in available if v is not None), default=None),
+            _peak(peaks.tree_processes, len(tree.members) if tree else None),
+            _peak(peaks.load_one, sample.load.one if sample.load else None),
+            _peak(peaks.memory_pressure_avg10, bounds.memory_pressure_avg10),
         )
         self.previous = sample
         self.history.append(sample)

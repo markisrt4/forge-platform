@@ -65,6 +65,7 @@ class CgroupSnapshot:
     memsw_limit_bytes: int | None = None
     memsw_current_bytes: int | None = None
     reason: str | None = None
+    memory_headroom_bytes: int | None = None
 
 
 @dataclass(frozen=True)

@@ -188,3 +188,18 @@ PYTHONPATH=src python -m forge_platform.performance sample --category tree --pid
 PYTHONPATH=src python -m forge_platform.performance monitor --count 20 --history 4 --interval 0.25 --category process --category tree --json
 PYTHONPATH=src python -m forge_platform.performance benchmark --warmups 1 --repetitions 3 --units 1000 --json -- python -c 'sum(range(1000))'
 ```
+
+### Resource bounds and peaks (Forge CI 0.12.8)
+
+Use `python -m forge_platform.performance capacity --json` or call
+`resource_bounds(LinuxPerformanceBackend().snapshot())` from
+`forge_platform.performance`. CPU capacity includes fractional quotas.
+Physical cores use visible package/core pairs. Available bytes reflect host
+availability and the tightest observed ancestor headroom, including shared
+cgroup usage. Missing measurements are null.
+
+For a running process use `monitor --pid PID --category tree --category cpu
+--category memory --category cgroup --category thermal --count 30 --history 0`.
+Add load and psi categories for load and pressure peaks. Monitor and benchmark
+reports retain extrema even with no history. Tree RSS can count shared pages
+multiple times. Short-lived descendants can escape sampling.

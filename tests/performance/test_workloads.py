@@ -43,6 +43,24 @@ class WorkloadTests(unittest.TestCase):
         self.now += 1_000_000_000
         return self.backend.snapshot(10, categories=("tree",))
 
+    def test_bounds_survive_zero_history(self) -> None:
+        from forge_platform.performance import resource_bounds
+        from forge_platform.performance.models import CgroupSnapshot, CpuCore, CpuTopology
+
+        sample = self.tree()
+        cores = tuple(CpuCore(i, 0, i // 2, None, None) for i in range(4))
+        sample = replace(
+            sample,
+            topology=CpuTopology(None, None, (0, 1, 2, 3), cores, ()),
+            cpu=replace(sample.cpu, affinity=(1, 2)),
+            cgroup=CgroupSnapshot("partial", cpuset=(2, 3), memory_headroom_bytes=100),
+            memory=replace(sample.memory, available_bytes=500),
+        )
+        self.assertEqual(resource_bounds(sample).physical_cores, 1)
+        report = sample_periodically(lambda: sample, SamplingConfig(count=1, history_limit=0))
+        self.assertEqual(report.history, ())
+        self.assertEqual(report.peaks.minimum_available_bytes, 100)
+
     def test_tree_churn_and_reset(self) -> None:
         self.member(10, 1, 1, 50, 50)
         self.member(11, 10, 2, 10, 10)

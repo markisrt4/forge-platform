@@ -1,6 +1,7 @@
 """Adapter-independent platform performance discovery and measurement."""
 
 from .benchmark import BenchmarkConfig, BenchmarkReport, benchmark
+from .capacity import ResourceBounds, resource_bounds
 from .linux import LinuxPerformanceBackend
 from .models import (
     ALL_CATEGORIES,
@@ -33,6 +34,8 @@ __all__ = [
     "PerformanceSnapshot",
     "ProcessTree",
     "ResourcePeaks",
+    "ResourceBounds",
+    "resource_bounds",
     "SamplingConfig",
     "SamplingReport",
     "TreeDelta",
