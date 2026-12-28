@@ -9,13 +9,14 @@ from .environment import plan_environment
 from .graphics import detect_graphics
 from .probes import verify_graphics
 from .profiles import APIS, PROFILES, select_profile
+from .qualification import qualify
 from .snapshot import capture, load
 from .system import detect_system
 
 
 def main() -> int:
     """! @brief Dispatch a platform command and print JSON or labelled fields.
-    @return Three for unsuccessful selection or planning, zero otherwise.
+    @return Zero on success, two for invalid input, three for unavailable, four for failure.
     @exception SystemExit Argument, snapshot or input errors reported by argparse.
     """
     parser = argparse.ArgumentParser(prog="forge-platform")
@@ -24,7 +25,7 @@ def main() -> int:
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
         names = (
-            ("detect", "verify", "profile", "snapshot", "status", "env")
+            ("detect", "verify", "profile", "snapshot", "status", "env", "qualify")
             if name == "graphics"
             else ("detect",)
         )
@@ -38,6 +39,15 @@ def main() -> int:
                 action.add_argument("--api", choices=APIS, default="opengl")
                 action.add_argument("--minimum", default="0.0")
                 action.add_argument("--allow-software", action="store_true")
+            if command == "qualify":
+                action.add_argument("--api", choices=("opengl", "gles"), default="opengl")
+                action.add_argument(
+                    "--platform", choices=("surfaceless", "device"), default="surfaceless"
+                )
+                action.add_argument("--device", type=int)
+                action.add_argument("--timeout", type=float, default=20)
+                action.add_argument("--measure", action="store_true")
+                action.add_argument("--probe", default="forge-egl-probe")
             if command == "env":
                 action.add_argument("--verify", action="store_true")
     args = parser.parse_args()
@@ -58,6 +68,18 @@ def main() -> int:
                 report = selection
                 if selection["status"] == "unavailable":
                     exit_code = 3
+        elif args.command == "qualify":
+            result = qualify(
+                args.api, args.platform, args.device, args.timeout, args.measure, args.probe
+            )
+            report = result
+            exit_code = {
+                "qualified": 0,
+                "invalid": 2,
+                "unsupported": 3,
+                "unavailable": 3,
+                "failed": 4,
+            }[result["status"]]
         elif args.command == "snapshot":
             report = capture()
         elif args.command == "status":

@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import time
+from collections.abc import Callable
 
 from .contracts import (
     EglRecord,
@@ -146,14 +147,22 @@ def parse_glx(output: str) -> GlxFields:
 
 
 def run_probe(
-    name: str, args: list[str], timeout: float = 20, environment: dict[str, str] | None = None
+    name: str,
+    args: list[str],
+    timeout: float = 20,
+    environment: dict[str, str] | None = None,
+    *,
+    json_output: bool = False,
+    observe: Callable[[int], None] | None = None,
 ) -> tuple[ProbeResult, str]:
     """! @brief Run a diagnostic with a deadline and one MiB output limit.
     @param name Executable resolved on the current PATH.
     @param args Arguments excluding the executable.
     @param timeout Maximum elapsed seconds.
     @param environment Optional complete child environment.
-    @return Outcome and merged output, empty on interruption or launch failure.
+    @param json_output Keep driver stderr out of structured stdout.
+    @param observe Optional PID observer before closing stdin on the first complete line.
+    @return Outcome and captured output, empty on interruption or launch failure.
     @exception OSError Process cleanup failed.
     """
     executable = shutil.which(name)
@@ -166,7 +175,8 @@ def run_probe(
         process = subprocess.Popen(
             [executable, *args],
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stdin=subprocess.PIPE if observe else None,
+            stderr=subprocess.DEVNULL if json_output else subprocess.STDOUT,
             env=environment,
             start_new_session=True,
         )
@@ -190,6 +200,9 @@ def run_probe(
                 if len(data) > limit:
                     reason = "output_limit"
                     break
+                if observe and process.stdin and not process.stdin.closed and b"\n" in chunk:
+                    observe(process.pid)
+                    process.stdin.close()
         if reason is None:
             process.wait(timeout=max(0, deadline - time.monotonic()))
     except subprocess.TimeoutExpired:
@@ -203,6 +216,8 @@ def run_probe(
             except ProcessLookupError:
                 pass
             process.wait()
+        if process.stdin:
+            process.stdin.close()
         stream.close()
     if reason:
         return {"status": "failed", "reason": reason}, ""
