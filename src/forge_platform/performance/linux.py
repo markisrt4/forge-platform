@@ -55,6 +55,7 @@ class LinuxPerformanceBackend:
         clock: Callable[[], int] = time.monotonic_ns,
     ) -> None:
         """! @brief Initialize measurement sources and monotonic clock.
+        @param self Current measurement provider instance.
         @param proc_root Configurable procfs root.
         @param sys_root Configurable sysfs root.
         @param clock Monotonic clock returning nanoseconds.
@@ -65,6 +66,7 @@ class LinuxPerformanceBackend:
 
     def cpu(self) -> CpuSnapshot:
         """! @brief Collect observer CPU counters and affinity.
+        @param self Current configuration or measurement provider instance.
         @return CPU counters and availability.
         """
         logical_count = os.cpu_count()
@@ -122,6 +124,7 @@ class LinuxPerformanceBackend:
 
     def memory(self) -> MemorySnapshot:
         """! @brief Collect physical memory and swap counters.
+        @param self Current configuration or measurement provider instance.
         @return Memory and swap counters.
         """
         values = _kib_values(_read(self.proc_root / "meminfo"))
@@ -145,6 +148,7 @@ class LinuxPerformanceBackend:
 
     def thermal(self) -> ThermalSnapshot:
         """! @brief Collect and classify thermal readings.
+        @param self Current configuration or measurement provider instance.
         @return Classified thermal observations.
         """
         root = self.sys_root / "class" / "thermal"
@@ -181,6 +185,7 @@ class LinuxPerformanceBackend:
 
     def process(self, pid: int) -> ProcessSnapshot:
         """! @brief Collect selected process counters and identity.
+        @param self Current configuration or measurement provider instance.
         @param pid Target process identifier; None selects the observer where supported.
         @return Selected process measurements and availability.
         """
@@ -227,6 +232,7 @@ class LinuxPerformanceBackend:
 
     def process_tree(self, pid: int) -> ProcessTree:
         """! @brief Collect visible descendants of a selected process.
+        @param self Current configuration or measurement provider instance.
         @param pid Target process identifier; None selects the observer where supported.
         @return Visible process-tree measurements.
         """
@@ -236,6 +242,7 @@ class LinuxPerformanceBackend:
         self, pid: int | None = None, *, categories: Iterable[Category] = CATEGORIES
     ) -> PerformanceSnapshot:
         """! @brief Collect a timestamped observation of selected resource categories.
+        @param self Current measurement provider instance.
         @param pid Target process identifier; None selects the observer where supported.
         @param categories Resource categories selected for collection.
         @return Versioned resource snapshot.
