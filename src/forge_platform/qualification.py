@@ -118,7 +118,9 @@ def _decode(output: str, api: Client, platform: Platform, index: int) -> NativeE
         raise ValueError("incomplete qualification")
     if result["observed_device"] != index or (
         index >= 0
-        and (index >= len(result["devices"]) or result["devices"][index] != result["device_identity"])
+        and (
+            index >= len(result["devices"]) or result["devices"][index] != result["device_identity"]
+        )
     ):
         raise ValueError("observed device mismatch")
     if (
@@ -128,9 +130,13 @@ def _decode(output: str, api: Client, platform: Platform, index: int) -> NativeE
     ):
         raise ValueError("missing or incompatible GL identity")
     pixel = result["pixel"]
-    if result["framebuffer"] != "0x8cd5" or len(pixel) != 4 or any(
-        not 0 <= value <= 255 or abs(value - expected) > 2
-        for value, expected in zip(pixel, (64, 128, 191, 255), strict=True)
+    if (
+        result["framebuffer"] != "0x8cd5"
+        or len(pixel) != 4
+        or any(
+            not 0 <= value <= 255 or abs(value - expected) > 2
+            for value, expected in zip(pixel, (64, 128, 191, 255), strict=True)
+        )
     ):
         raise ValueError("invalid framebuffer or pixel evidence")
     return result

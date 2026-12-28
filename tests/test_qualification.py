@@ -142,7 +142,9 @@ def test_surfaceless_es_measurement():
         patch(RUN, side_effect=execute),
         patch("forge_platform.performance.LinuxPerformanceBackend") as backend,
     ):
-        backend.return_value.process.return_value = SimpleNamespace(cpu_seconds=0.1, peak_rss_bytes=42)
+        backend.return_value.process.return_value = SimpleNamespace(
+            cpu_seconds=0.1, peak_rss_bytes=42
+        )
         backend.return_value.thermal.return_value.sensors = [
             SimpleNamespace(zone="zone0", temperature_celsius=36.5)
         ]
@@ -160,7 +162,9 @@ def test_surfaceless_es_measurement():
 
 def test_handshake_and_stderr_isolation():
     observed = []
-    script = "import sys; print('warning', file=sys.stderr); print('{}', flush=True); sys.stdin.read()"
+    script = (
+        "import sys; print('warning', file=sys.stderr); print('{}', flush=True); sys.stdin.read()"
+    )
     outcome, output = run_probe(
         sys.executable, ["-c", script], timeout=5, json_output=True, observe=observed.append
     )
@@ -169,7 +173,9 @@ def test_handshake_and_stderr_isolation():
     assert len(observed) == 1
 
 
-@pytest.mark.parametrize("options", [["--device", "0"], ["--platform", "device"], ["--timeout", "nan"]])
+@pytest.mark.parametrize(
+    "options", [["--device", "0"], ["--platform", "device"], ["--timeout", "nan"]]
+)
 def test_invalid_arguments(options):
     with (
         patch("sys.argv", ["forge-platform", "graphics", "qualify", *options]),
