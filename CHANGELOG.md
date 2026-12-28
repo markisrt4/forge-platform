@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.2.0
+
+Initial shared graphics infrastructure release (MAR-144).
+
+### Added
+
+- Read-only graphics hardware, driver, device and display discovery.
+- Bounded EGL, GLX and Vulkan capability verification.
+- Explicit hardware, virtual, software, headless and diagnostic profiles.
+- Qualification-aware OpenGL and OpenGL ES renderer selection.
+- Versioned Python contracts and JSON CLI reporting.
+- Reusable capability snapshots with freshness and environment validation.
+- Process-local graphics environment proposals and optional verification.
+- Explicit graphics dependency planning for Debian, Ubuntu and Termux.
+- Authorized additive package installation and satisfied-state detection.
+- Optional native EGL device and surfaceless rendering qualification.
+- Shader, texture, framebuffer, draw and pixel-readback validation.
+- Optional process resource and thermal observations during qualification.
+- Consolidated Forge CI runtime quality and deployment boundary checks.
+
+### Validation
+
+- Hardware rendering on Samsung S26 Ultra with Adreno 840,
+  Mesa Zink and Turnip.
+- Virtual rendering on Ubuntu with VMware SVGA3D.
+- Software rendering on Termux and Debian VPS with llvmpipe.
+- 94 cumulative successful native rendering qualifications.
+- Full 15-stage quality validation on Ubuntu and Termux.
+- Qualification-aware profile selection on all three environments.
+
+### Compatibility and safeguards
+
+- Existing performance APIs remain available.
+- No mandatory third-party Python runtime dependencies.
+- Native rendering qualification remains optional.
+- No automatic driver replacement or kernel modification.
+- Software rendering requires explicit selection or permission.
+- Existing hardware deployment infrastructure remains independent.
+
+See the [platform qualification matrix](docs/graphics/platform-matrix.md)
+for evidence, tested revisions and limitations.
+
 ## 0.1.0
 
 Initial versioned Python runtime release.

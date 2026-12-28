@@ -2,9 +2,10 @@ schema_version = 1
 policy_version = 1
 language = "python"
 profile = "library"
+doxygen_root = "src/forge_platform"
 
 [scope]
-exclude = ["deploy/**"]
+exclude = ["deploy", "deploy/**", "sources", "sources/**"]
 subsystems = []
 
 [quality]
@@ -13,8 +14,8 @@ max_module_lines = 500
 stages = ["check", "types", "docs", "size", "test", "build"]
 
 [documentation]
-doxygen_docstrings = true
 interface_contracts = true
+doxygen_docstrings = true
 markdown_links = true
 mermaid_legends = true
 mermaid_legend_class = "forge-diagram-legend"
@@ -28,4 +29,7 @@ parallel = false
 distribution = "loadfile"
 
 [consumer]
-extras = []
+extras = ["quality"]
+
+[environment]
+termux_no_deps = true

@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-unset PYTHONHOME PYTHONPATH
-python -m venv .venv-quality
-.venv-quality/bin/python -m pip install 'forge-ci @ git+https://github.com/markisrt4/forge-devcore.git@41faf2ef0b7c690877f497d3218dc731de5e462b'
-.venv-quality/bin/python -m pip install --no-deps -e .
-ci/forge setup-tools
-.venv-quality/bin/python -I -c "import forge_platform.performance"
+pin=$(python -I - <<'PYTHON'
+import re, tomllib
+with open("ci/forge.lock", "rb") as stream:
+    pin = tomllib.load(stream)
+for key, pattern in (("version", r"\d+\.\d+\.\d+"),
+                     ("repository", r"[A-Za-z0-9-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*"),
+                     ("manifest", "[0-9a-f]{64}")):
+    if not re.fullmatch(pattern, pin[key]):
+        raise SystemExit("Invalid ci/forge.lock " + key)
+print(pin["version"], pin["repository"], pin["manifest"])
+PYTHON
+)
+read -r version FORGE_CI_DIST_REPOSITORY FORGE_CI_MANIFEST_SHA256 <<< "$pin"
+export FORGE_CI_DIST_REPOSITORY FORGE_CI_MANIFEST_SHA256
+base="https://github.com/$FORGE_CI_DIST_REPOSITORY/releases/download/v$version"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for file in bootstrap_quality.sh SHA256SUMS; do
+    curl -q -fsSL --proto '=https' --proto-redir '=https' "$base/$file" -o "$work/$file"
+done
+(
+    cd "$work"
+    echo "$FORGE_CI_MANIFEST_SHA256  SHA256SUMS" | sha256sum -c -
+    grep -E '^[0-9a-f]{64}  bootstrap_quality[.]sh$' SHA256SUMS | sha256sum -c -
+)
+bash "$work/bootstrap_quality.sh" "$version" "$PWD"

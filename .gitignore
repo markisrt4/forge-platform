@@ -1,9 +1,7 @@
-
-
-# Python generated artifacts
 __pycache__/
 *.py[cod]
 *.egg-info/
-/dist/
-
-/.venv-quality/
+.venv*/
+build/
+dist/
+.pytest_cache/

@@ -4,15 +4,36 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forge-platform"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shared runtime platform services"
 requires-python = ">=3.10"
 dependencies = []
+
+[project.scripts]
+forge-platform = "forge_platform.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true
 
+[project.optional-dependencies]
+quality = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6; sys_platform != 'android'",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "I"]
+
 [tool.mypy]
-files = ["src/forge_platform"]
 strict = true
+files = ["src/forge_platform"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
