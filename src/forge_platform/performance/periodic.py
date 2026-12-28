@@ -23,8 +23,8 @@ def _peak(previous: Number | None, value: Number | None) -> Number | None:
 
 @dataclass(frozen=True)
 class SamplingConfig:
-    """! @brief Configure sampling deadlines and retained history.
-    """
+    """! @brief Configure sampling deadlines and retained history."""
+
     interval_seconds: float = 1.0
     count: int | None = 2
     history_limit: int = 100
@@ -43,8 +43,8 @@ class SamplingConfig:
 
 @dataclass(frozen=True)
 class Utilization:
-    """! @brief Report time-weighted utilization and observed duration.
-    """
+    """! @brief Report time-weighted utilization and observed duration."""
+
     average_percent: float | None
     peak_percent: float | None
     observed_seconds: float
@@ -70,8 +70,8 @@ class _Weighted:
 
 @dataclass(frozen=True)
 class ResourcePeaks:
-    """! @brief Retain sampled extrema independently of history.
-    """
+    """! @brief Retain sampled extrema independently of history."""
+
     process_rss_bytes: int | None = None
     process_threads: int | None = None
     tree_summed_rss_bytes: int | None = None
@@ -85,8 +85,8 @@ class ResourcePeaks:
 
 @dataclass(frozen=True)
 class SamplingReport:
-    """! @brief Summarize periodic observations and partial tree intervals.
-    """
+    """! @brief Summarize periodic observations and partial tree intervals."""
+
     schema_version: int
     count: int
     elapsed_seconds: float
