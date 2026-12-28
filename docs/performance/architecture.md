@@ -34,7 +34,7 @@ Run directly from the independent branch without a package install:
 PYTHONPATH=src python -m forge_platform.performance snapshot --json
 PYTHONPATH=src python -m forge_platform.performance sample --interval 1 --json
 PYTHONPATH=src python -m forge_platform.performance sample --pid $$ --interval 1 --json
-PYTHONPATH=src python -m unittest discover -s tests/performance -v
+ci/forge quality --profile full --display advanced
 ```
 
 Snapshots are immutable typed records with schema version 1, backend identity,
@@ -43,7 +43,7 @@ JSON for automation. Sections report `available`, `partial` or `unavailable`;
 unreadable metrics are `null`, never fabricated zero values. Thermal sensor lists
 may be empty when there are no readable sensors. CPU ticks and
 memory counters remain host-level. Affinity
-reflects the measuring process; PID metrics describe one process, not its descendants.
+reflects the measuring process; PID metrics describe one process; select tree explicitly for descendants.
 
 | Measurement | Source | Units and semantics |
 | --- | --- | --- |
@@ -67,8 +67,7 @@ access is required; restricted Android procfs or sysfs metrics can be unavailabl
   measurement overhead and report restricted metrics faithfully.
 - Add storage, GPU and power measurements as optional
   platform capabilities; avoid binding core interfaces to any graphics backend.
-- Integrate the shared package and CLI, deterministic quality gates and Forge CI
-  0.12.6 optional adapter. Forge CI remains functional without `forge-platform`.
+- Integrate the shared CLI and optional Forge DevCore adapter. Forge CI remains functional without `forge-platform`.
 
 ## Linux discovery and sampling cost
 
@@ -189,12 +188,12 @@ PYTHONPATH=src python -m forge_platform.performance monitor --count 20 --history
 PYTHONPATH=src python -m forge_platform.performance benchmark --warmups 1 --repetitions 3 --units 1000 --json -- python -c 'sum(range(1000))'
 ```
 
-### Resource bounds and peaks (Forge CI 0.12.8)
+### Resource bounds and peaks
 
 Use `python -m forge_platform.performance capacity --json` or call
 `resource_bounds(LinuxPerformanceBackend().snapshot())` from
 `forge_platform.performance`. CPU capacity includes fractional quotas.
-Physical cores use visible package/core pairs. Available bytes reflect host
+Physical cores use visible thread-sibling masks when available, falling back to package/cluster/core identifiers. Available bytes reflect host
 availability and the tightest observed ancestor headroom, including shared
 cgroup usage. Missing measurements are null.
 
@@ -203,3 +202,39 @@ For a running process use `monitor --pid PID --category tree --category cpu
 Add load and psi categories for load and pressure peaks. Monitor and benchmark
 reports retain extrema even with no history. Tree RSS can count shared pages
 multiple times. Short-lived descendants can escape sampling.
+
+## Installation and adapter contract
+
+Install the package with `python -m pip install .` using Python 3.10 or later.
+The runtime has no third-party Python dependencies. Linux and Android/Termux
+are the implemented measurement platforms. Other platforms are not certified.
+
+```python
+from dataclasses import asdict
+import json
+from forge_platform.performance import LinuxPerformanceBackend, resource_bounds
+
+backend = LinuxPerformanceBackend()
+snapshot = backend.snapshot(categories=("cpu", "topology", "memory", "cgroup"))
+bounds = resource_bounds(snapshot)
+print(json.dumps(asdict(bounds)))
+```
+
+Schema version 1 permits additive fields; readers should tolerate unknown keys.
+Unavailable values must not be interpreted as zero. Resource bounds are estimates
+from visible counters, not reservations or scheduling recommendations. Snapshot
+timestamps mark collection start; individual counters are not sampled atomically.
+Short intervals can amplify kernel tick quantization and collection timing noise.
+
+## Development qualification
+
+Use Python 3.11 or later for Forge CI tooling. From the repository root:
+
+```sh
+bash scripts/install_forge_ci.sh
+ci/forge quality --profile full --display advanced
+```
+
+The installer pins the qualified Forge CI 0.12.6 source revision. Local quality
+runs enable automatic corrections; hosted checks are read-only. Deployment files
+are outside the managed runtime scope.
