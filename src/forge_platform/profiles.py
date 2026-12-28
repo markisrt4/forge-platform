@@ -1,8 +1,13 @@
 """! @brief Select measured candidates without changing the process environment."""
 
 import re
+import time
+from collections.abc import Sequence
 
-from .contracts import Candidate, ProfileSelection, VerificationReport
+from .contracts import Candidate, ProfileSelection, RenderingStatus, VerificationReport
+from .graphics import detect_graphics
+from .qualification import Qualification, validated_evidence
+from .snapshot import fingerprint
 
 PROFILES = ("auto", "hardware", "headless", "software", "virtual", "diagnostic")
 APIS = ("opengl", "gles", "vulkan")
@@ -87,27 +92,73 @@ def candidates(report: VerificationReport) -> list[Candidate]:
     return records
 
 
+def _associate(records: list[Candidate], qualifications: Sequence[Qualification]) -> None:
+    """! @brief Attach the newest unambiguous outcome to each matching EGL path.
+    @param records Newly extracted candidates, modified only within this selection.
+    @param qualifications Explicit native results to check without running probes.
+    @exception ValueError Invalid, expired, incompatible or ambiguous evidence.
+    """
+    current = fingerprint(detect_graphics())
+    now = time.time()
+    for record in records:
+        record["qualification"] = "not_tested"
+    newest: dict[int, float] = {}
+    for result in qualifications:
+        native = validated_evidence(result, current, now)
+        device = result["device"]
+        platform = "Surfaceless platform" if device is None else "Platform Device platform"
+        profile = "ES" if native["api"] == "gles" else "core"
+        paths = [
+            c
+            for c in records
+            if c["backend"] == "egl"
+            and c["api"] == native["api"]
+            and c["context_profile"] == profile
+            and c["platform"] == platform
+            and c["renderer"] == native["renderer"]
+            and c["renderer_class"] == result["renderer_class"]
+            and version_tuple(c["version"])[:2] == (native["major"], native["minor"])
+        ]
+        # Indices alone cannot disambiguate two identical renderers across processes.
+        label = None if device is None else f"Device #{device}"
+        if len(paths) != 1 or paths[0]["device"] != label:
+            raise ValueError("qualification does not identify a unique matching EGL path")
+        candidate = paths[0]
+        stamp = result["captured_at"]
+        previous = newest.get(id(candidate))
+        if previous is None or stamp > previous or (stamp == previous and native["status"] == "failed"):
+            newest[id(candidate)] = stamp
+            candidate["qualification"] = "qualified" if native["status"] == "qualified" else "failed"
+
+
 def select_profile(
     report: VerificationReport,
     profile: str = "auto",
     api: str = "opengl",
     minimum: str = "0.0",
     allow_software: bool = False,
+    *,
+    qualifications: Sequence[Qualification] = (),
 ) -> ProfileSelection:
-    """! @brief Rank compatible observations without further discovery.
+    """! @brief Rank observations without running verification or qualification probes.
     @param report Previously collected verification evidence.
     @param profile Policy name, with diagnostic listing only.
     @param api Requested client API.
     @param minimum Lowest acceptable dotted version.
     @param allow_software Permit software fallback where policy allows.
+    @param qualifications Explicit, current EGL rendering records, never probed implicitly.
     @return Matching candidates and optional selection.
-    @exception ValueError Invalid policy, API or version.
+    @exception ValueError Invalid selection arguments or incompatible rendering evidence.
     """
     if profile not in PROFILES or api not in APIS or not re.fullmatch(r"\d+(?:\.\d+)+", minimum):
         raise ValueError("invalid profile, API or minimum version")
     required = version_tuple(minimum)
     matches = []
-    for candidate in candidates(report):
+    records = candidates(report)
+    if qualifications:
+        _associate(records, qualifications)
+    failed = False
+    for candidate in records:
         kind = candidate["renderer_class"]
         version = version_tuple(candidate["version"])
         width = max(len(required), len(version))
@@ -123,25 +174,35 @@ def select_profile(
             continue
         if profile != "diagnostic" and kind == "unknown":
             continue
+        if candidate.get("qualification") == "failed" and profile != "diagnostic":
+            failed = True
+            continue
         matches.append(candidate)
     rank = {"hardware": 3, "virtual": 2, "software": 1, "unknown": 0}
     matches.sort(
         key=lambda c: (
             rank[c["renderer_class"]],
+            c.get("qualification") == "qualified",
             version_tuple(c["version"]),
             c["context_profile"] == "core",
         ),
         reverse=True,
     )
+    selected = matches[0] if matches and profile != "diagnostic" else None
+    outcome: RenderingStatus = "not_tested"
+    if selected:
+        outcome = selected.get("qualification", "not_tested")
+    elif failed:
+        outcome = "failed"
     return {
         "schema_version": 1,
         "profile": profile,
         "api": api,
         "minimum": minimum,
         "status": "available" if matches else "unavailable",
-        "selected": matches[0] if matches and profile != "diagnostic" else None,
+        "selected": selected,
         "candidates": matches,
         "environment": {},
-        "qualification": "not_tested",
+        "qualification": outcome,
         "reason": "candidate_only_no_environment_applied" if matches else "no_matching_evidence",
     }

@@ -44,7 +44,16 @@ class EglRecord(EglPlatform, total=False):
     egl_version: str
 
 
-class Candidate(TypedDict):
+RenderingStatus = Literal["not_tested", "qualified", "failed"]
+
+
+class _RenderingEvidence(TypedDict, total=False):
+    """! @brief Optional rendering outcome separate from the original discovery evidence."""
+
+    qualification: RenderingStatus
+
+
+class Candidate(_RenderingEvidence):
     """! @brief Selectable rendering path, not a qualification result."""
 
     api: str
@@ -70,7 +79,7 @@ class ProfileSelection(TypedDict):
     selected: Candidate | None
     candidates: list[Candidate]
     environment: dict[str, str]
-    qualification: Literal["not_tested"]
+    qualification: RenderingStatus
     reason: str
 
 

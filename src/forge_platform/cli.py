@@ -9,7 +9,7 @@ from .environment import plan_environment
 from .graphics import detect_graphics
 from .probes import verify_graphics
 from .profiles import APIS, PROFILES, select_profile
-from .qualification import qualify
+from .qualification import load_qualification, qualify
 from .snapshot import capture, load
 from .system import detect_system
 
@@ -39,6 +39,7 @@ def main() -> int:
                 action.add_argument("--api", choices=APIS, default="opengl")
                 action.add_argument("--minimum", default="0.0")
                 action.add_argument("--allow-software", action="store_true")
+                action.add_argument("--qualification", type=Path, action="append", default=[])
             if command == "qualify":
                 action.add_argument("--api", choices=("opengl", "gles"), default="opengl")
                 action.add_argument(
@@ -57,7 +58,12 @@ def main() -> int:
         if args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
             selection = select_profile(
-                evidence, args.profile, args.api, args.minimum, args.allow_software
+                evidence,
+                args.profile,
+                args.api,
+                args.minimum,
+                args.allow_software,
+                qualifications=[load_qualification(path) for path in args.qualification],
             )
             if args.command == "env":
                 proposal = plan_environment(selection, verify=args.verify)
