@@ -61,6 +61,15 @@ class WorkloadTests(unittest.TestCase):
         self.assertEqual(report.history, ())
         self.assertEqual(report.peaks.minimum_available_bytes, 100)
 
+    def test_snapshot_reuses_tree_root(self) -> None:
+        self.member(10, 1, 1, 50, 50)
+        self.member(11, 10, 2, 10, 10)
+        with patch.object(self.backend, "process", wraps=self.backend.process) as read:
+            sample = self.backend.snapshot(10, categories=("process", "tree"))
+        assert sample.tree
+        self.assertIs(sample.process, sample.tree.members[0].process)
+        self.assertEqual(read.call_count, 2)
+
     def test_tree_churn_and_reset(self) -> None:
         self.member(10, 1, 1, 50, 50)
         self.member(11, 10, 2, 10, 10)

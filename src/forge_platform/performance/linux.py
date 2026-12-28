@@ -247,12 +247,18 @@ class LinuxPerformanceBackend:
         thermal = (
             self.thermal() if "thermal" in selected else ThermalSnapshot("unavailable", (), skipped)
         )
-        process = (
-            self.process(target)
-            if "process" in selected
-            else ProcessSnapshot("unavailable", target, None, None, None, None, None, skipped)
-        )
         descendants = self.process_tree(target) if "tree" in selected else None
+        process = ProcessSnapshot("unavailable", target, None, None, None, None, None, skipped)
+        if "process" in selected:
+            root = (
+                next(
+                    (m.process for m in descendants.members if m.process.pid == target),
+                    None,
+                )
+                if descendants is not None
+                else None
+            )
+            process = root if root is not None else self.process(target)
         load = discovery.load_average(self.proc_root) if "load" in selected else None
         psi = discovery.pressure(self.proc_root) if "psi" in selected else ()
         return PerformanceSnapshot(
