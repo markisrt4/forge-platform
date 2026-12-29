@@ -5,7 +5,7 @@ from ._x86 import Registers
 from .abi import ProcessABI, process_abi
 from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
-from .comparison import BenchmarkContext, Comparison, CpuBenchmark, benchmark
+from .comparison import AffinityFailure, BenchmarkContext, Comparison, CpuBenchmark, benchmark
 from .compiler import Compilation, CompilerReport, Vectorization, compiler
 from .instructions import InstructionReport, InstructionResult, probe
 from .inventory import (
@@ -25,6 +25,7 @@ from .verification import ExecutionFeature, VectorLengths, Verification, Verific
 __all__ = [
     "PROFILE_NAMES",
     "AccelerationProfile",
+    "AffinityFailure",
     "BenchmarkContext",
     "BuildVariant",
     "Cache",

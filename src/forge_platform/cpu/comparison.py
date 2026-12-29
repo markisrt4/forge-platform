@@ -11,8 +11,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._kernel import _read, cpu_list
 from ..runner import run_probe
 from ._gates import gate, requirements
+from .layout import observer_affinity
 from .models import FrequencyPolicy
 from .verification import Verification, VerificationStatus, verify
 
@@ -29,6 +31,17 @@ class BenchmarkContext:
     affinity: tuple[int, ...] | None
     policies: tuple[FrequencyPolicy, ...]
     thermal: "ThermalSnapshot"
+
+
+@dataclass(frozen=True)
+class AffinityFailure:
+    """! @brief Placement rejection and pre-launch masks for one scheduled trial."""
+
+    order: int
+    reason: str
+    online: tuple[int, ...] | None
+    effective: tuple[int, ...] | None
+    child_started: bool
 
 
 @dataclass(frozen=True)
@@ -58,6 +71,7 @@ class Comparison:
     child_cpu: int | None = None
     trial_order: tuple[int, ...] = ()
     openblas_threads: tuple[int | None, ...] = ()
+    affinity_failures: tuple[AffinityFailure, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -230,6 +244,27 @@ class _Cooldown:
             self.remaining = max(0.0, self.remaining - (time.monotonic() - start))
 
 
+def _placement(
+    cpu: int | None, online: tuple[int, ...] | None, effective: tuple[int, ...] | None
+) -> str | None:
+    """! @brief Check live eligibility after cooldown, immediately before dispatch.
+    @param cpu Optional requested logical processor.
+    @param online Current sysfs online mask.
+    @param effective Allowed CPUs of the launching thread.
+    @return Rejection reason or None to proceed to child checks.
+    """
+    if cpu is not None:
+        if online is not None and cpu not in online:
+            return "cpu_offline"
+        if effective is None:
+            return "affinity_unavailable"
+        if cpu not in effective:
+            return "cpu_not_allowed"
+    elif effective is not None and online is not None and set(effective).isdisjoint(online):
+        return "no_online_allowed_cpu"
+    return None
+
+
 def _sample(
     row: Comparison,
     backend: "LinuxPerformanceBackend",
@@ -261,9 +296,19 @@ def _sample(
     elapsed: int | None = None
     failure: str | None = None
 
+    rejection: AffinityFailure | None = None
+
     def action() -> None:
-        nonlocal elapsed, failure
+        nonlocal elapsed, failure, rejection
+        online = cpu_list(_read(Path("/sys/devices/system/cpu/online")))
+        effective = observer_affinity()
+        blocked = _placement(cpu, online, effective)
+        if blocked:
+            rejection = AffinityFailure(order, blocked, online, effective, False)
+            return
         elapsed, failure = _trial(helper, args, timeout, lengths, cpu, threads)
+        if failure == "affinity_unavailable":
+            rejection = AffinityFailure(order, failure, online, effective, True)
 
     before = row.before or _context(backend)
     report = measure(
@@ -274,6 +319,10 @@ def _sample(
         name=f"{row.workload}/{row.variant}",
         backend=backend,
     )
+    if rejection is not None:
+        row = replace(row, affinity_failures=(*row.affinity_failures, rejection))
+        if not rejection.child_started:
+            return row
     peaks = [
         row.peak_celsius,
         *(trial.resources.peaks.temperature_celsius for trial in report.trials),
@@ -286,6 +335,8 @@ def _sample(
         peak_celsius=max((v for v in peaks if v is not None), default=None),
         trial_order=(*row.trial_order, order),
     )
+    if rejection is not None:
+        return row
     if failure or elapsed is None:
         skip = failure in (
             "tool_missing",
@@ -293,7 +344,6 @@ def _sample(
             "openblas_unavailable",
             "uncompiled",
             "child_rejected",
-            "affinity_unavailable",
         )
         return replace(
             row,
@@ -313,10 +363,17 @@ def _sample(
 def _finish(row: Comparison, passes: int, repetitions: int) -> Comparison:
     if row.reason:
         return row
-    if len(row.elapsed_ns) != repetitions:
-        return replace(row, status="failed", reason="incomplete_samples")
     if len(set(row.openblas_threads)) > 1:
         return replace(row, status="failed", reason="openblas_threads_changed", parity=True)
+    if row.affinity_failures:
+        return replace(
+            row,
+            status="partial" if row.elapsed_ns else "unavailable",
+            reason=row.affinity_failures[0].reason,
+            parity=True if row.elapsed_ns and row.workload != "transition" else None,
+        )
+    if len(row.elapsed_ns) != repetitions:
+        return replace(row, status="failed", reason="incomplete_samples")
     rates = [row.units_per_pass * passes * 1e9 / ns for ns in row.elapsed_ns]
     transition = row.workload == "transition"
     rate = statistics.median(rates)
@@ -485,8 +542,7 @@ def benchmark(
             group[i] = _sample(
                 group[i], backend, arch, helper, passes, warmups, timeout, cpu, cooldown, order
             )
-            if group[i].trial_order and group[i].trial_order[-1] == order:
-                order += 1
+            order += 1
         finished = [_finish(row, passes, repetitions) for row in group]
         baseline = finished[0].median_per_second
         for row in finished:
@@ -498,6 +554,8 @@ def benchmark(
     reason = None
     if "failed" in states:
         status, reason = "failed", "trial_failed"
+    elif "partial" in states:
+        status, reason = "partial", "incomplete_comparison"
     elif "available" not in states:
         status, reason = "unavailable", "no_measurements"
     elif "unavailable" in states:

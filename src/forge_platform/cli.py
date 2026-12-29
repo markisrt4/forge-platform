@@ -28,7 +28,15 @@ def _benchmark_summary(report: cpu.CpuBenchmark) -> None:
     for row in report.results:
         label = f"{row.workload:<11} {row.size:>8} {row.variant:<11}"
         if row.median_per_second is None:
-            print(label, row.reason or row.status)
+            if row.affinity_failures:
+                reasons = dict.fromkeys([row.reason, *(f.reason for f in row.affinity_failures)])
+                print(
+                    label,
+                    ", ".join(r for r in reasons if r),
+                    f"({len(row.elapsed_ns)}/{report.repetitions} completed)",
+                )
+            else:
+                print(label, row.reason or row.status)
             continue
         rate = f"{row.median_per_second:.4g} {row.unit}"
         if row.median_ns_per_call is not None:

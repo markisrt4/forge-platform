@@ -3,7 +3,7 @@
 import json
 import signal
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -52,6 +52,15 @@ def measure(
             )
         ],
     )
+
+
+@pytest.fixture(autouse=True)
+def synthetic_masks() -> Generator[None, None, None]:
+    with (
+        patch("forge_platform.cpu.comparison._read", return_value="0-3"),
+        patch("forge_platform.cpu.comparison.observer_affinity", return_value=(0, 2)),
+    ):
+        yield
 
 
 def test_compare() -> None:
@@ -331,3 +340,53 @@ def test_openblas_thread_consistency() -> None:
     assert mixed.reason == "openblas_threads_changed" and mixed.median_per_second is None
     unknown = _finish(replace(row, openblas_threads=(None, None)), 1, 2)
     assert unknown.status == "available" and unknown.openblas_threads == (None, None)
+
+
+def test_affinity_loss_and_recovery(capsys: pytest.CaptureFixture[str]) -> None:
+    # Nine variants, three attempts each. The first row completes before hotplug.
+    def child(
+        command: str, args: list[str], timeout: float, *, json_output: bool
+    ) -> tuple[ProbeResult, str]:
+        assert args[-1] == "2"
+        if args[2] == "neon" and args[1] == "r":
+            return {"status": "failed", "exit_code": 7}, ""
+        return {"status": "available"}, f"forge-bench-v1 {' '.join(args[:-1])} pass 50 cpu=2\n"
+
+    with (
+        patch("forge_platform.cpu.comparison.verify", return_value=ARM),
+        patch("forge_platform.cpu.comparison._context", return_value=CONTEXT),
+        patch("forge_platform.performance.benchmark", side_effect=measure),
+        patch(
+            "forge_platform.cpu.comparison._read", side_effect=["0-3"] * 4 + ["0-1"] + ["0-3"] * 22
+        ) as online,
+        patch(
+            "forge_platform.cpu.comparison.observer_affinity",
+            side_effect=[(2,)] * 9 + [(0,), None] + [(2,)] * 16,
+        ) as masks,
+        patch(RUN, side_effect=child) as launch,
+    ):
+        report = cpu.benchmark(cpu=2, repetitions=3)
+    assert online.call_count == masks.call_count == 27 and launch.call_count == 24
+    assert report.status == "partial"
+    scalar, auto, neon, fma = report.results[:4]
+    assert scalar.status == "available" and scalar.median_per_second
+    assert auto.elapsed_ns == (50, 50) and auto.trial_order == (3, 5)
+    assert auto.parity and auto.status == "partial" and auto.median_per_second is None
+    assert auto.affinity_failures == (cpu.AffinityFailure(4, "cpu_offline", (0, 1), (2,), False),)
+    assert neon.status == "unavailable" and len(neon.affinity_failures) == 3
+    assert all(
+        f.child_started and f.reason == "affinity_unavailable" for f in neon.affinity_failures
+    )
+    assert [f.reason for f in fma.affinity_failures] == ["cpu_not_allowed", "affinity_unavailable"]
+    assert fma.elapsed_ns == (50,) and report.results[-1].status == "available"
+    cli._benchmark_summary(report)
+    assert "cpu_offline (2/3 completed)" in capsys.readouterr().out
+
+
+def test_placement_unknown_and_disjoint_masks() -> None:
+    from forge_platform.cpu.comparison import _placement
+
+    assert _placement(0, None, (0,)) is None
+    assert _placement(None, None, None) is None
+    assert _placement(None, (0,), (1,)) == "no_online_allowed_cpu"
+    assert _placement(1, (0,), None) == "cpu_offline"

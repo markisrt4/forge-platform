@@ -57,16 +57,29 @@ report = cpu.benchmark(
 
 - `--cpu` accepts one logical index in 0..1023. Each native or NumPy child
   checks its inherited mask, narrows its calling thread before loading optional
-  libraries and verifies the singleton mask around timing. Failure skips that
-  implementation with `affinity_unavailable`. A successful frame must echo
-  `cpu=N`. The observer and verification helper retain their own affinity.
+  libraries and verifies the singleton mask around timing. A rejected pin
+  skips only the affected trial. A successful frame must echo `cpu=N`.
+  The observer and verification helper retain their own affinity.
   `requested_cpu` describes intent and `child_cpu` records confirmed placement.
   Neither field establishes the residency of library-created threads.
 - `--interleaved` rotates the starting implementation by one each repetition
   within a workload and size. For A, B, C the first two rounds are ABC and BCA.
-  A failed or gated implementation loses its remaining turns. `trial_order`
-  records zero-based launch attempts across the run. A case's before/after
-  context can span other cases, while its wall time sums only its own trials.
+- In both scheduling modes, after cooldown and before each launch, the
+  observer rereads the sysfs online
+  mask and its effective affinity. A pinned trial skips an offline CPU
+  (`cpu_offline`), a CPU outside the allowed mask (`cpu_not_allowed`), or
+  unknown effective affinity (`affinity_unavailable`). If sysfs is restricted,
+  effective affinity and child checks still apply. Unpinned trials skip known
+  disjoint masks (`no_online_allowed_cpu`). A child-side rejection during
+  a race reports `affinity_unavailable`. No substitute CPU is selected.
+  Later turns recheck placement even after a rejection. Other failures
+  retain their existing stop rules. `trial_order` records launched attempts
+  by zero-based schedule index. The additive JSON v1 `affinity_failures`
+  array records each rejected index, reason, online and effective masks and
+  whether the child started. Completed rows keep their rates. Interrupted
+  rows retain checked samples and report partial status when any succeeded,
+  with no aggregate or speedup. A row with no samples remains unavailable.
+  A case's before/after context can span other cases, while its wall time sums only its own trials.
 - `--cooldown-celsius` checks the maximum visible thermal reading before
   each trial. Choose a threshold appropriate for the visible sensors.
   `--cooldown-seconds` bounds cumulative polling and waiting across the run
