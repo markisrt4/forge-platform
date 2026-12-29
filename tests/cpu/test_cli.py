@@ -15,7 +15,7 @@ from forge_platform import cli, cpu
             "detect",
             "detect",
             cpu.CpuInventory("arm64", None),
-            {"architecture": "arm64", "processors": None},
+            {"architecture": "arm64", "processors": None, "abi": None},
         ),
         (
             "topology",
@@ -38,7 +38,15 @@ from forge_platform import cli, cpu
             "capabilities",
             "capabilities",
             cpu.Capabilities("unknown", None, None, None),
-            {"architecture": "unknown", "hwcap": None, "hwcap2": None, "features": None},
+            {
+                "architecture": "unknown",
+                "hwcap": None,
+                "hwcap2": None,
+                "features": None,
+                "abi": None,
+                "hwcap_source": None,
+                "hwcap2_source": None,
+            },
         ),
     ],
 )

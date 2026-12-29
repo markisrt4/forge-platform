@@ -23,7 +23,10 @@ Identity and capabilities accept `machine=` for fixtures. For capabilities
 supply the process ABI. For example, synthetic ARM64 masks can be provided
 with `cpu.capabilities(machine="aarch64", reader={16: 3, 26: 0}.get)`.
 A reader receives an auxiliary vector tag and returns an integer or None.
-Use a fixture proc root too to isolate supplemental evidence.
+An injected reader replaces both mask mechanisms, including for missing
+tags. A custom proc root uses only its own self/exe and self/auxv. An
+explicit machine override skips live auxiliary vectors. Use a fixture
+proc root too to isolate supplemental cpuinfo evidence.
 
 ## JSON version 1
 
@@ -34,11 +37,25 @@ logical IDs and unavailable values become null. Missing evidence is a
 successful observation. Lightweight topology retains empty arrays for
 unobserved cores and policies for compatibility.
 
-- **detect** returns `architecture` and `processors` in logical CPU order.
+The additive `abi` object on detect and capabilities is also available as
+`cpu.process_abi()`. Its `kernel_architecture` is the observer's reported
+machine name, even for a fixture. Its `process_architecture`, `pointer_bits`
+and `byte_order` describe userspace. Source `elf` reads e_machine,
+EI_CLASS and EI_DATA separately from /proc/self/exe. Both AArch64 and
+x86-64 can have 32-bit pointers. ARM32 and i386 use their own ISA even
+on a 64-bit kernel. Live fallback sources are the interpreter build target
+(`interpreter`) and an unambiguous 64-bit machine (`kernel`). Ambiguous
+data stays null. Source `override` uses the requested ISA and its usual
+word size unless a matching fixture ELF specifies the data model.
+
+- **detect** retains machine `architecture` and `processors` in logical CPU order.
   Each row has `cpu`, `vendor`, `model`, `microarchitecture` and raw ARM
   strings `implementer`, `architecture`, `variant`, `part`, `revision`.
-  Arm implementer 0x41 with parts 0xd08 and 0xd0b identifies Cortex-A72
-  and Cortex-A76 respectively. Unknown pairs retain their identifiers.
+  MIDR implementer values map to Arm (0x41), Broadcom (0x42), Cavium
+  (0x43), NVIDIA (0x4e), Qualcomm (0x51), Samsung (0x53), Apple (0x61)
+  and Ampere (0xc0). Only Arm parts 0xd03, 0xd05, 0xd08 and 0xd0b map
+  to Cortex-A53, A55, A72 and A76 respectively. Unknown values retain
+  raw identifiers without assigning a vendor or core from a part alone.
   Names never supply capability evidence.
 - **topology** returns `affinity`, `topology` and `hardware_limits`.
   Topology includes `possible`, `present`, `online`, `cores` and `policies`.
@@ -54,7 +71,10 @@ unobserved cores and policies for compatibility.
   in bytes, `associativity` in ways, `sets` and `shared_cpus`. Within a
   level and type, kernel ID identifies a cache. Without an ID, identical
   sharing masks identify repeats. The reporting CPU alone says nothing
-  about sharing. Incomplete evidence can leave duplicate observations.
+  about sharing. Matching observations fill absent metadata, preserving
+  the first observed values. Conflicting IDs or masks stay separate.
+  Ambiguous partial records may remain duplicated. Android may expose
+  only level, type and sharing. Missing geometry and IDs remain null.
 - **capabilities** returns process `architecture`, raw ARM `hwcap` and
   `hwcap2` integers and `features` sorted by `name`. Each feature includes
   `source` and five independent nullable booleans.
@@ -67,9 +87,15 @@ was available and the bit was clear. This describes the process view,
 which can differ from physical silicon. A missing mask or absent cpuinfo
 token alone leaves support unknown (null).
 
-ARM reads native-word pairs from /proc/self/auxv. Sources `AT_HWCAP`
-and `AT_HWCAP2` take precedence independently. AArch64 uses `asimd` for
-NEON, `fp16` for vector arithmetic and `fp16_scalar` for scalar arithmetic.
+ARM reads AT_HWCAP and AT_HWCAP2 independently. Additive capabilities
+fields `hwcap_source` and `hwcap2_source` identify `getauxval`, `procfs`,
+`injected` or null. libc getauxval via ctypes takes priority. Zero with
+clear errno is a valid mask. For each unavailable tag, /proc/self/auxv
+provides a fallback using process word size and byte order. Feature
+sources still identify the tag. Both ARM ABIs expose `neon`. AArch64
+retains `asimd` with identical evidence, so these two entries represent
+one capability. AArch64 uses `fp16` for vector arithmetic and
+`fp16_scalar` for scalar arithmetic.
 AArch64 `fma` follows FP with source `architecture`. ARM32 uses its own
 VFP, NEON and VFPv4 bits. Unmapped extensions stay unknown. A missing
 mask permits positive `cpuinfo` evidence from common Features tokens.

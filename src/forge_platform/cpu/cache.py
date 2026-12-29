@@ -56,8 +56,6 @@ def discover_cache(sys: Path = Path("/sys")) -> CacheHierarchy:
     except OSError:
         return CacheHierarchy(None)
     caches: list[Cache] = []
-    by_id: dict[tuple[int, str, int], int] = {}
-    by_mask: dict[tuple[int, str, tuple[int, ...]], int] = {}
     for path in paths:
         cpu = _nonnegative(path.parents[1].name[3:])
         if cpu is None or not path.name[5:].isdigit():
@@ -66,28 +64,6 @@ def discover_cache(sys: Path = Path("/sys")) -> CacheHierarchy:
         kind = (_read(path / "type") or "").strip() or None
         identifier = number(path / "id")
         sharing = _sharing(path, cpu)
-        if level and kind:
-            # A file can be readable from only one of the reporting CPUs.
-            match = by_id.get((level, kind, identifier)) if identifier is not None else None
-            if match is None and sharing:
-                candidate = by_mask.get((level, kind, sharing))
-                if candidate is not None and (
-                    identifier is None or caches[candidate].id in (None, identifier)
-                ):
-                    match = candidate
-            position = len(caches) if match is None else match
-            if identifier is not None:
-                by_id[level, kind, identifier] = position
-            if sharing:
-                by_mask[level, kind, sharing] = position
-            if match is not None:
-                previous = caches[match]
-                caches[match] = replace(
-                    previous,
-                    id=previous.id if previous.id is not None else identifier,
-                    shared_cpus=previous.shared_cpus or sharing,
-                )
-                continue
         caches.append(
             Cache(
                 cpu,
@@ -102,5 +78,55 @@ def discover_cache(sys: Path = Path("/sys")) -> CacheHierarchy:
                 sharing,
             )
         )
-    caches.sort(key=lambda cache: (cache.level or 0, cache.cpu, cache.index))
-    return CacheHierarchy(tuple(caches) or None)
+    return CacheHierarchy(_consolidate(caches) or None)
+
+
+def _merge(first: Cache, other: Cache) -> Cache:
+    return replace(
+        first,
+        id=first.id if first.id is not None else other.id,
+        shared_cpus=first.shared_cpus or other.shared_cpus,
+        size_bytes=first.size_bytes if first.size_bytes is not None else other.size_bytes,
+        line_size=first.line_size if first.line_size is not None else other.line_size,
+        associativity=first.associativity
+        if first.associativity is not None
+        else other.associativity,
+        sets=first.sets if first.sets is not None else other.sets,
+    )
+
+
+def _consolidate(observations: list[Cache]) -> tuple[Cache, ...]:
+    # Collect all ID/mask associations before matching partial records. An
+    # ambiguous partial record must never bridge two contradictory pairs.
+    masks: dict[tuple[int, str, int], set[tuple[int, ...]]] = {}
+    ids: dict[tuple[int, str, tuple[int, ...]], set[int]] = {}
+    for row in observations:
+        if row.level and row.type and row.id is not None and row.shared_cpus:
+            masks.setdefault((row.level, row.type, row.id), set()).add(row.shared_cpus)
+            ids.setdefault((row.level, row.type, row.shared_cpus), set()).add(row.id)
+
+    groups: dict[tuple[int, str, int | None, tuple[int, ...] | None], Cache] = {}
+    separate = []
+    for row in observations:
+        level, kind, identifier, sharing = row.level, row.type, row.id, row.shared_cpus
+        if not level or not kind or (identifier is None and not sharing):
+            separate.append(row)
+            continue
+        if identifier is not None and not sharing:
+            candidates = masks.get((level, kind, identifier), set())
+            if len(candidates) == 1:
+                candidate = next(iter(candidates))
+                if row.cpu in candidate:
+                    sharing = candidate
+        elif identifier is None and sharing:
+            matching_ids = ids.get((level, kind, sharing), set())
+            if len(matching_ids) == 1:
+                identifier = next(iter(matching_ids))
+        key = (level, kind, identifier, sharing)
+        groups[key] = _merge(groups[key], row) if key in groups else row
+    return tuple(
+        sorted(
+            [*groups.values(), *separate],
+            key=lambda cache: (cache.level or 0, cache.cpu, cache.index),
+        )
+    )

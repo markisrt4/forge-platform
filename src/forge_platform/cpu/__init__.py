@@ -1,6 +1,7 @@
 """! @brief Public read-only CPU inventory and instruction evidence."""
 
 from ._x86 import Registers
+from .abi import ProcessABI, process_abi
 from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
 from .inventory import (
@@ -28,6 +29,7 @@ __all__ = [
     "ExecutionFeature",
     "FrequencyPolicy",
     "HardwareLimits",
+    "ProcessABI",
     "Registers",
     "Verification",
     "VerificationStatus",
@@ -36,6 +38,7 @@ __all__ = [
     "discover_cache",
     "discover_topology",
     "observer_affinity",
+    "process_abi",
     "topology",
     "verify",
 ]

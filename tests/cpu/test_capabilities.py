@@ -28,7 +28,7 @@ def test_process_masks(tmp_path: Path) -> None:
     mask = sum(1 << bit for bit in (0, 1, 9, 10, 14, 20, 22))
     mask2 = sum(1 << bit for bit in (1, 13, 14, 23))
     (tmp_path / "self").mkdir()
-    (tmp_path / "self/auxv").write_bytes(struct.pack("@6L", 16, mask, 26, mask2, 0, 0))
+    (tmp_path / "self/auxv").write_bytes(struct.pack("<6Q", 16, mask, 26, mask2, 0, 0))
     report = cpu.capabilities(tmp_path, machine="arm64")
     assert (report.hwcap, report.hwcap2) == (mask, mask2)
     assert all(item.detected is True for item in features(report).values())

@@ -16,9 +16,16 @@ def write(path: Path, value: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("part", "name"), [("0xd08", "Cortex-A72"), ("0xd0b", "Cortex-A76"), ("0xfff", None)]
+    ("part", "name"),
+    [
+        ("0xd03", "Cortex-A53"),
+        ("0xd05", "Cortex-A55"),
+        ("0xd08", "Cortex-A72"),
+        ("0xd0b", "Cortex-A76"),
+        ("0xfff", None),
+    ],
 )
-def test_pi_identity(tmp_path: Path, part: str, name: str | None) -> None:
+def test_deployment_identity(tmp_path: Path, part: str, name: str | None) -> None:
     write(
         tmp_path / "cpuinfo",
         f"""processor : 0
@@ -121,6 +128,7 @@ def test_legacy_sampling(tmp_path: Path) -> None:
     write(root / "online", "0")
     write(root / "cpufreq/policy0/scaling_max_freq", "123")
     with (
+        patch("forge_platform.cpu.capabilities._getauxval", side_effect=AssertionError),
         patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened,
         patch("os.sched_getaffinity", return_value={0}, create=True),
     ):
@@ -130,7 +138,7 @@ def test_legacy_sampling(tmp_path: Path) -> None:
     paths = [call.args[0] for call in opened.call_args_list]
     assert root / "online" in paths
     assert not any(
-        p.name in {"cpuinfo", "auxv"} or "cache" in p.parts or p.name.startswith("cpuinfo_")
+        p.name in {"cpuinfo", "auxv", "exe"} or "cache" in p.parts or p.name.startswith("cpuinfo_")
         for p in paths
     )
     data = asdict(snapshot)
@@ -160,3 +168,59 @@ def test_legacy_sampling(tmp_path: Path) -> None:
             },
         ),
     }
+
+
+@pytest.mark.parametrize(
+    ("code", "vendor"),
+    [
+        ("0x41", "Arm"),
+        ("0x42", "Broadcom"),
+        ("0x43", "Cavium"),
+        ("0x4E", "NVIDIA"),
+        ("0x51", "Qualcomm"),
+        ("0x53", "Samsung"),
+        ("0x61", "Apple"),
+        ("0xc0", "Ampere"),
+        ("0xff", None),
+    ],
+)
+def test_implementer(tmp_path: Path, code: str, vendor: str | None) -> None:
+    write(tmp_path / "cpuinfo", f"CPU implementer: {code}\nCPU part: 0xd05")
+    rows = cpu.detect(tmp_path, machine="arm64").processors
+    assert rows and rows[0].implementer == code and rows[0].vendor == vendor
+    assert rows[0].microarchitecture == ("Cortex-A55" if vendor == "Arm" else None)
+
+
+def cache_row(root: Path, index: int, **attrs: str) -> None:
+    path = root / f"devices/system/cpu/cpu{index}/cache/index0"
+    for key, value in {"level": "2", "type": "Unified", **attrs}.items():
+        write(path / key, value)
+
+
+def test_complementary_cache(tmp_path: Path) -> None:
+    cache_row(tmp_path, 0, id="0")
+    cache_row(tmp_path, 1, shared_cpu_list="0-2", size="512K", coherency_line_size="64")
+    cache_row(
+        tmp_path, 2, id="0", shared_cpu_list="0-2", ways_of_associativity="8", number_of_sets="1024"
+    )
+    assert cpu.discover_cache(tmp_path).caches == (
+        cpu.Cache(0, "index0", 0, 2, "Unified", 524288, 64, 8, 1024, (0, 1, 2)),
+    )
+
+
+def test_partial_cache(tmp_path: Path) -> None:
+    for index in range(2):
+        cache_row(tmp_path, index, shared_cpu_list="0-1")
+    assert cpu.discover_cache(tmp_path).caches == (
+        cpu.Cache(0, "index0", None, 2, "Unified", None, None, None, None, (0, 1)),
+    )
+
+
+def test_conflicting_cache(tmp_path: Path) -> None:
+    cache_row(tmp_path, 0, id="1", shared_cpu_list="0-3")
+    cache_row(tmp_path, 1, id="2", shared_cpu_list="0-3")
+    cache_row(tmp_path, 2, id="1", shared_cpu_list="2-3")
+    cache_row(tmp_path, 3, shared_cpu_list="0-3", size="128K")
+    rows = cpu.discover_cache(tmp_path).caches
+    assert rows and [item.id for item in rows] == [1, 2, 1, None]
+    assert [item.size_bytes for item in rows] == [None, None, None, 131072]

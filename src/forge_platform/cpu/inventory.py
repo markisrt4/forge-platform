@@ -1,11 +1,11 @@
 """! @brief Read-only logical CPU identity and extended layout discovery."""
 
-import platform
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from .._kernel import _nonnegative, _read, number
+from .abi import ProcessABI, process_abi
 from .layout import observer_affinity, topology
 from .models import CpuTopology
 
@@ -31,6 +31,7 @@ class CpuInventory:
 
     architecture: str | None
     processors: tuple[CpuIdentity, ...] | None
+    abi: ProcessABI | None = None
 
 
 @dataclass(frozen=True)
@@ -64,21 +65,39 @@ def _records(proc: Path) -> list[dict[str, str]]:
     return records
 
 
+# MIDR_EL1 Implementer values, independent of the SoC brand.
+_IMPLEMENTERS = {
+    "0x41": "Arm",
+    "0x42": "Broadcom",
+    "0x43": "Cavium",
+    "0x4e": "NVIDIA",
+    "0x51": "Qualcomm",
+    "0x53": "Samsung",
+    "0x61": "Apple",
+    "0xc0": "Ampere",
+}
+_ARM_PARTS = {
+    "0xd03": "Cortex-A53",
+    "0xd05": "Cortex-A55",
+    "0xd08": "Cortex-A72",
+    "0xd0b": "Cortex-A76",
+}
+
+
 def _identity(row: dict[str, str]) -> CpuIdentity:
     implementer = row.get("CPU implementer")
     part = row.get("CPU part")
-    arm = (implementer or "").lower() == "0x41"
-    known = {"0xd08": "Cortex-A72", "0xd0b": "Cortex-A76"}
+    vendor = _IMPLEMENTERS.get((implementer or "").lower())
     return CpuIdentity(
         _nonnegative(row.get("processor", "")),
-        row.get("vendor_id") or ("Arm" if arm else None),
+        row.get("vendor_id") or vendor,
         row.get("model name") or row.get("Processor") or row.get("model"),
         implementer,
         row.get("CPU architecture"),
         row.get("CPU variant"),
         part,
         row.get("CPU revision"),
-        known.get((part or "").lower()) if arm else None,
+        _ARM_PARTS.get((part or "").lower()) if vendor == "Arm" else None,
     )
 
 
@@ -91,8 +110,9 @@ def detect(proc: Path = Path("/proc"), *, machine: str | None = None) -> CpuInve
         & {"processor", "Processor", "model name", "vendor_id", "CPU implementer", "CPU part"}
     ]
     rows.sort(key=lambda item: (item.cpu is None, item.cpu or 0))
+    abi = process_abi(proc, machine=machine)
     return CpuInventory(
-        (platform.machine() if machine is None else machine) or None, tuple(rows) or None
+        (abi.kernel_architecture if machine is None else machine) or None, tuple(rows) or None, abi
     )
 
 
