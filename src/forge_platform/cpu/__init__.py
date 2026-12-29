@@ -4,6 +4,7 @@ from ._x86 import Registers
 from .abi import ProcessABI, process_abi
 from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
+from .instructions import InstructionReport, InstructionResult, probe
 from .inventory import (
     CpuIdentity,
     CpuInventory,
@@ -29,6 +30,8 @@ __all__ = [
     "ExecutionFeature",
     "FrequencyPolicy",
     "HardwareLimits",
+    "InstructionReport",
+    "InstructionResult",
     "ProcessABI",
     "Registers",
     "Verification",
@@ -38,6 +41,7 @@ __all__ = [
     "discover_cache",
     "discover_topology",
     "observer_affinity",
+    "probe",
     "process_abi",
     "topology",
     "verify",

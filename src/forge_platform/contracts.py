@@ -2,21 +2,11 @@
 
 from typing import Literal, TypedDict
 
+from .runner import ProbeOutcome as ProbeOutcome
+from .runner import ProbeResult as ProbeResult
+from .runner import Status as Status
+
 RendererClass = Literal["hardware", "virtual", "software", "unknown"]
-Status = Literal["available", "partial", "unavailable", "unsupported", "failed", "unverified"]
-
-
-class ProbeOutcome(TypedDict):
-    """! @brief Probe state independent of any rendering qualification."""
-
-    status: Status
-
-
-class ProbeResult(ProbeOutcome, total=False):
-    """! @brief Utility termination code or diagnostic when execution was skipped or interrupted."""
-
-    exit_code: int
-    reason: str
 
 
 class EglContext(TypedDict, total=False):

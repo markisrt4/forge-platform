@@ -42,6 +42,11 @@ def features(result: cpu.Verification) -> dict[str, cpu.ExecutionFeature]:
     return {item.name: item for item in result.features}
 
 
+def local_features(result: cpu.Verification) -> dict[str, cpu.ExecutionFeature]:
+    assert result.scope == "helper_local" and result.local_features
+    return {item.name: item for item in result.local_features}
+
+
 @pytest.mark.parametrize(
     ("state", "avx", "wide"),
     [
@@ -59,7 +64,8 @@ def test_state(tmp_path: Path, state: int, avx: bool, wide: bool) -> None:
     result = x86(tmp_path, frame(state))
     assert result.status == "available"
     assert result.registers and result.registers.xcr0 == state
-    items = features(result)
+    assert all(f.executable is None and f.detected is None for f in features(result).values())
+    items = local_features(result)
     assert items["sse2"].executable is True
     for name in ("avx", "avx2", "fma"):
         assert items[name] == cpu.ExecutionFeature(
@@ -73,7 +79,7 @@ def test_state(tmp_path: Path, state: int, avx: bool, wide: bool) -> None:
 @pytest.mark.parametrize("flags", [0, XSAVE, OSXSAVE])
 def test_disabled_xgetbv(tmp_path: Path, flags: int) -> None:
     ecx = flags | AVX | FMA | 1 | (1 << 9) | (3 << 19)
-    items = features(x86(tmp_path, frame(None, ecx=ecx)))
+    items = local_features(x86(tmp_path, frame(None, ecx=ecx)))
     for name in ("sse", "sse2", "sse3", "ssse3", "sse4.1", "sse4.2"):
         assert items[name].executable is True
     assert items["avx"].detected is True
@@ -82,9 +88,9 @@ def test_disabled_xgetbv(tmp_path: Path, flags: int) -> None:
 
 
 def test_prerequisites(tmp_path: Path) -> None:
-    items = features(x86(tmp_path, frame(0xE7, ecx=XSAVE | OSXSAVE | FMA)))
+    items = local_features(x86(tmp_path, frame(0xE7, ecx=XSAVE | OSXSAVE | FMA)))
     assert all(items[name].executable is False for name in ("avx2", "fma", "avx512f"))
-    items = features(x86(tmp_path, frame(0xE7, ebx=AVX2)))
+    items = local_features(x86(tmp_path, frame(0xE7, ebx=AVX2)))
     assert items["avx512_vnni"].executable is False
 
 
@@ -206,3 +212,28 @@ def test_arm64_extensions(tmp_path: Path) -> None:
     for name in ("sve2", "bf16", "i8mm", "sme"):
         assert items[name].execution_source == "AT_HWCAP2"
         assert items[name].executable is True
+
+
+def test_heterogeneous_scope(tmp_path: Path) -> None:
+    (tmp_path / "cpuinfo").write_text(
+        "processor: 0\nflags: avx avx2\n\nprocessor: 1\nflags: avx\n", encoding="utf-8"
+    )
+    result = x86(tmp_path, frame(7))
+    assert features(result)["avx2"] == cpu.ExecutionFeature("avx2", None, None)
+    assert local_features(result)["avx2"].executable is True
+    assert features(result)["avx"] == cpu.ExecutionFeature("avx", True, "cpuinfo")
+    conflict = x86(tmp_path, frame(7, ecx=XSAVE | OSXSAVE))
+    assert conflict.contradictions == ("avx",)
+    assert (conflict.status, conflict.reason) == ("partial", "contradictory_evidence")
+    assert local_features(conflict)["avx"].detected is False
+    assert features(conflict)["avx"].executable is None
+
+
+def test_verified_alias(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    result = cpu.verify(tmp_path, machine="aarch64", reader={16: 3, 26: 0}.get)
+    assert result.scope == "process_abi"
+    assert result.hwcap_source == result.hwcap2_source == "injected"
+    items = features(result)
+    assert items["neon"] == replace(items["asimd"], name="neon")

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from ..probes import run_probe
+from ..runner import run_probe
 from ._x86 import Registers, advertised, executable, parse_registers
 from .capabilities import Capabilities, Capability, MaskReader, capabilities
 
@@ -32,6 +32,11 @@ class Verification:
     hwcap2: int | None
     registers: Registers | None
     features: tuple[ExecutionFeature, ...] | None
+    scope: str | None = None
+    local_features: tuple[ExecutionFeature, ...] | None = None
+    contradictions: tuple[str, ...] = ()
+    hwcap_source: str | None = None
+    hwcap2_source: str | None = None
 
 
 def _feature(item: Capability, info: Capabilities, registers: Registers | None) -> ExecutionFeature:
@@ -40,8 +45,7 @@ def _feature(item: Capability, info: Capabilities, registers: Registers | None) 
     supported = None
     evidence = None
     if registers is not None:
-        if detected is None:
-            detected, source = advertised(registers, name), "CPUID"
+        detected, source = advertised(registers, name), "CPUID"
         supported = executable(registers, name)
         evidence = "CPUID"
         if registers.xcr0 is not None and name.startswith(("avx", "fma")):
@@ -95,12 +99,38 @@ def verify(
     elif info.features is None or info.architecture in {"i386", "i686", "x86"}:
         status, reason = "unavailable", "unsupported_architecture"
 
-    features = tuple(_feature(item, info, registers) for item in info.features or ())
-    if status == "available":
+    items = info.features or ()
+    features = tuple(_feature(item, info, None) for item in items)
+    local = None
+    conflicts: tuple[str, ...] = ()
+    scope = None
+    if registers is not None:
+        scope = "helper_local"
+        local = tuple(_feature(item, info, registers) for item in items)
+        conflicts = tuple(
+            common.name
+            for common, observed in zip(features, local, strict=True)
+            if common.detected is not None and common.detected != observed.detected
+        )
+        if conflicts:
+            status, reason = "partial", "contradictory_evidence"
+    elif status == "available":
+        scope = "process_abi"
         if all(item.executable is None for item in features):
             status, reason = "unavailable", "missing_masks"
         elif any(item.executable is None for item in features):
             status, reason = "partial", "incomplete_evidence"
     return Verification(
-        info.architecture, status, reason, info.hwcap, info.hwcap2, registers, features or None
+        info.architecture,
+        status,
+        reason,
+        info.hwcap,
+        info.hwcap2,
+        registers,
+        features or None,
+        scope,
+        local,
+        conflicts,
+        info.hwcap_source,
+        info.hwcap2_source,
     )

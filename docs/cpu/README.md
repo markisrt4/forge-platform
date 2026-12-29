@@ -16,6 +16,7 @@ command and its Python equivalent. Omit `--json` for labelled output.
 | `forge-platform cpu cache --json` | `cpu.discover_cache()` | `CacheHierarchy` |
 | `forge-platform cpu capabilities --json` | `cpu.capabilities()` | `Capabilities` |
 | `forge-platform cpu verify --json` | `cpu.verify()` | `Verification` |
+| `forge-platform cpu probe --json` | `cpu.probe()` | `InstructionReport` |
 
 Pass `proc=Path(...)` to identity, topology and capability discovery, and
 `sys=Path(...)` to topology and cache discovery. Defaults are /proc and /sys.
@@ -122,18 +123,21 @@ make -C native install-cpu PREFIX="$HOME/.local"
 Use a trusted executable on PATH (for example in $HOME/.local/bin) or an
 explicit path. No graphics headers or libraries are required. The target
 uses baseline x86-64. Keep optional ISA flags out of the build environment.
-Python never builds the helper. Other CPU commands and sampling never run it.
+Python never builds the helper. Discovery and performance sampling never run it.
 
 ```python
 from forge_platform import cpu
 
 report = cpu.verify(timeout=5)
-for feature in report.features or ():
+for feature in report.local_features or report.features or ():
     print(feature.name, feature.executable, feature.execution_source)
 ```
 
 The version 1 `verify` object contains `architecture`, `hwcap`, `hwcap2`,
 `features`, `status`, `reason` and `registers` alongside the common envelope.
+Additional fields are `scope`, `local_features`, `contradictions`,
+`hwcap_source` and `hwcap2_source`. The latter two preserve mask acquisition
+mechanisms independently of the per-feature sources.
 Each ExecutionFeature extends the discovery fields with `execution_source`.
 True indicates supported execution under the observed ABI and OS state,
 false indicates a missing prerequisite, and null means insufficient evidence.
@@ -144,7 +148,12 @@ Compiler support, library use and workload qualification remain unknown.
   yield zero. It reads XCR0 only with both XSAVE and OSXSAVE. The parent
   validates a fixed-width forge-x86-64-v1 record before using any field.
   The registers object includes these integers and nullable xcr0.
-  CPUID fills missing detection evidence. Linux x86-64 preserves XMM
+  With scope `helper_local`, read `local_features` for CPUID detection and
+  local executable state. The process `features` array preserves common
+  cpuinfo flags with unknown execution state. A missing common flag
+  remains unknown even if the helper advertises it. A positive common
+  flag contradicted by CPUID appears in `contradictions` and makes the
+  report partial. Linux x86-64 preserves XMM
   state for SSE. AVX, AVX2 and FMA require their individual bits, AVX
   and XCR0 mask 0x06. AVX-512 subsets also require AVX512F and mask
   0xe6. Execution sources are CPUID and CPUID+XGETBV.
@@ -154,7 +163,8 @@ Compiler support, library use and workload qualification remain unknown.
 - On Linux ARM and Android/Termux ARM, no helper is required. Kernel
   AT_HWCAP and AT_HWCAP2 describe process-usable extensions. AArch64
   FMA follows FP (AT_HWCAP+architecture). ARM32 uses its separate VFP,
-  VFPv4 and NEON definitions. Unmapped extensions and cpuinfo-only
+  VFPv4, NEON, ASIMDHP (bit 23) and ASIMDDP (bit 24) definitions.
+  Scope is `process_abi`. Unmapped extensions and cpuinfo-only
   evidence leave execution unknown. No vector lengths or modes change.
   The registers object is null outside successful x86-64 observations.
 
@@ -167,6 +177,80 @@ limits output to one MiB and isolates the child in a separate session.
 Timeouts must be positive and at most 60 seconds (default 5). Invalid
 arguments exit 2. For synthetic ARM checks, `verify` accepts the same
 `proc`, `machine` and `reader` arguments as `capabilities`.
+
+## Active ARM instruction tests
+
+Build on the target with GNU Make, a C++17 GCC or Clang toolchain and
+Linux libc headers providing getauxval. Use the command matching the
+intended target. A cross-compiler needs its target sysroot.
+
+| Target | Build |
+| --- | --- |
+| Pi 4 or Pi 5, Linux AArch64 | `make -C native forge-cpu-probe CXX=g++` |
+| ARM32 Linux hard float | `make -C native forge-cpu-probe CXX=arm-linux-gnueabihf-g++` |
+| AArch64 cross-build | `make -C native forge-cpu-probe CXX=aarch64-linux-gnu-g++` |
+| Termux ARM | `make -C native forge-cpu-probe CXX=clang++` |
+| Linux x86-64 verification | `make -C native forge-cpu-probe CXX=g++` |
+
+On Linux, install with `make -C native install-cpu PREFIX="$HOME/.local"`.
+Repeat any CXX override on installation. Cross-builds can stage with
+`DESTDIR=/tmp/forge-stage PREFIX=/usr`. On Termux use
+`make -C native install-cpu CXX=clang++ PREFIX="$PREFIX"`.
+The CPU target rebuilds for the compiler's -dumpmachine target. The
+default graphics build and install are independent. Use clean flags
+without host tuning or optional extensions. The dispatcher uses ARMv8-A
+or ARMv7-A with VFPv3-D16. Each instruction object has separate flags.
+No LTO or fast math is used. Compilation failures print diagnostics and
+select a baseline stub for the affected operation. Check the build log
+for the cause. Unsupported compiler targets fail the build.
+
+```sh
+forge-platform cpu probe --probe ./native/forge-cpu-probe --timeout 5 --json
+```
+
+```python
+from forge_platform import cpu
+
+report = cpu.probe(helper="./native/forge-cpu-probe", timeout=5)
+for test in report.tests:
+    print(test.name, test.status, test.reason, test.expected, test.observed)
+```
+
+Use only a trusted executable. The parent requires process mask evidence
+for each prerequisite. Supplemental cpuinfo alone cannot launch a test.
+A fresh child rechecks its own AT_HWCAP before invoking one operation.
+The timeout applies separately to each child. No process affinity changes
+are made. x86-64 supports verify only. Active probe returns unavailable there.
+
+The v1 probe JSON envelope includes `status`, `reason`, passive `evidence`,
+`helper`, `protocol` (forge-arm-v1), `scope` (helper_local) and ordered
+`tests`. Each row has `name`, `requires`, `status`, `reason`, `exit_code`,
+`expected` and `observed`. The last two are concatenated hexadecimal
+lane bits in lane order. Observed data is null without a valid frame.
+The frame identifies the helper ABI and test. Python independently checks
+all 128 bits. Each result concerns one operation in one child, with no
+workload qualification or guarantee about migration to other CPUs.
+
+| Operation | Reference per lane |
+| --- | --- |
+| fp32, fp64, fp16 | 1.5 + 2.25 = 3.75 |
+| fma32, fma64 | (1+d)(1-d) − 1 = −d² for d = 2⁻¹³ or 2⁻²⁷ respectively |
+| integer | 17 + 25 = 42 |
+| dotprod | 1 + 4 × 2 × (−3) = −23 |
+
+Separate rounding would yield zero for each FMA. Register barriers keep
+inputs opaque and force vector outputs. FP64 requires AArch64. FP16
+and dot product are optional and independent of baseline Pi 4 support.
+
+- Passed tests retain their results even if a sibling fails or is skipped.
+- Unsupported rows indicate a clear feature bit or an incompatible ABI.
+- Unavailable rows distinguish missing evidence, tool_missing, uncompiled,
+  no_mask (child lookup failed) and rejected (child mask differs).
+- Failed rows distinguish execution_error, timeout, output_limit,
+  illegal_instruction, malformed_output and numerical_mismatch.
+- Exit 0 indicates at least one pass and no failures. Unavailable siblings
+  make this partial. Exit 2 indicates invalid arguments, 3 no observations
+  and 4 any test failure. Inspect individual rows for coverage.
 
 ## Integration and qualification
 

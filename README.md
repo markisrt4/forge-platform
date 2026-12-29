@@ -37,3 +37,12 @@ Run `forge-platform cpu verify --json` for explicit execution checks.
 ARM uses process-visible kernel masks. Linux x86-64 uses an optional
 [CPUID and XGETBV helper](docs/cpu/README.md#execution-verification)
 built with `make -C native forge-cpu-probe`.
+
+On ARM Linux or Termux, use [active instruction tests](docs/cpu/README.md#active-arm-instruction-tests)
+to check arithmetic results in isolated children. Build for the current
+target and explicitly select the trusted helper.
+
+```sh
+make -C native forge-cpu-probe
+forge-platform cpu probe --probe ./native/forge-cpu-probe --json
+```

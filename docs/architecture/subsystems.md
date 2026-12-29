@@ -52,3 +52,10 @@ guarded XGETBV in an optional executable. Python validates the register
 record and applies ISA prerequisites. The separate native build target
 leaves the graphics build and installation defaults unchanged. Execution
 evidence does not establish numerical library use or workload qualification.
+
+The subsystem-independent `forge_platform.runner` owns bounded transport,
+process-group cleanup and observation. Graphics re-exports its existing
+symbols. CPU verification keeps x86 helper observations separate from
+process-visible flags. Only explicit `cpu.probe()` runs ARM arithmetic.
+The baseline helper dispatches a single mask-authorized operation per
+child. Python checks every lane against an independent reference.

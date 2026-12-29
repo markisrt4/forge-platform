@@ -57,6 +57,8 @@ _ARM32 = {
     "fp": (AT_HWCAP, 6, "vfp"),
     "neon": (AT_HWCAP, 12, "neon"),
     "fma": (AT_HWCAP, 16, "vfpv4"),
+    "fp16": (AT_HWCAP, 23, "asimdhp"),
+    "dotprod": (AT_HWCAP, 24, "asimddp"),
 }
 _X86 = {
     "sse": "sse",
@@ -146,7 +148,7 @@ def _arm(proc: Path, wide: bool, reader: MaskReader) -> tuple[Capability, ...]:
         fp = features["fp"]
         features["fma"] = Capability("fma", fp.detected, "architecture" if fp.source else None)
     else:
-        for name in _ARM64.keys() - {"fp", "asimd"}:
+        for name in _ARM64.keys() - _ARM32.keys() - {"asimd"}:
             features[name] = Capability(name, None, None)
     return tuple(features[name] for name in sorted(features))
 
