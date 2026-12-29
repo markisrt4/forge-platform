@@ -32,3 +32,8 @@ Use `forge-platform cpu detect --json` for processor identity and
 `forge-platform cpu capabilities --json` for advertised ISA evidence.
 The [CPU guide](docs/cpu/README.md) covers topology, shared caches, Python
 APIs and the limits of detection for dispatch and qualification.
+
+Run `forge-platform cpu verify --json` for explicit execution checks.
+ARM uses process-visible kernel masks. Linux x86-64 uses an optional
+[CPUID and XGETBV helper](docs/cpu/README.md#execution-verification)
+built with `make -C native forge-cpu-probe`.

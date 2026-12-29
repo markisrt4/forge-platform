@@ -45,3 +45,10 @@ imports the CPU layout records and calls only lightweight topology and
 affinity discovery. Its schema v1 and resource-bound calculations stay
 independent of extended inventory. CPU discovery has no performance
 imports. Consumers own workload selection, dispatch and CI allocation.
+
+Explicit `cpu.verify()` consumes passive evidence. ARM relies on the kernel
+process ABI. On x86-64 the shared bounded probe runner isolates CPUID and
+guarded XGETBV in an optional executable. Python validates the register
+record and applies ISA prerequisites. The separate native build target
+leaves the graphics build and installation defaults unchanged. Execution
+evidence does not establish numerical library use or workload qualification.

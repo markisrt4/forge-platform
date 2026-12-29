@@ -35,6 +35,10 @@ def main() -> int:
     }
     for name in cpu_commands:
         cpu_group.add_parser(name).add_argument("--json", action="store_true")
+    verify_cpu = cpu_group.add_parser("verify")
+    verify_cpu.add_argument("--probe", default="forge-cpu-probe")
+    verify_cpu.add_argument("--timeout", type=float, default=5)
+    verify_cpu.add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -75,7 +79,11 @@ def main() -> int:
     report: Mapping[str, object]
     exit_code = 0
     try:
-        if args.group == "cpu":
+        if args.group == "cpu" and args.command == "verify":
+            verification = cpu.verify(probe=args.probe, timeout=args.timeout)
+            report = {"schema_version": 1, "command": "verify", **asdict(verification)}
+            exit_code = {"unavailable": 3, "failed": 4}.get(verification.status, 0)
+        elif args.group == "cpu":
             report = {
                 "schema_version": 1,
                 "command": args.command,

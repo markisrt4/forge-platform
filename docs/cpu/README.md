@@ -15,6 +15,7 @@ command and its Python equivalent. Omit `--json` for labelled output.
 | `forge-platform cpu topology --json` | `cpu.discover_topology()` | `CpuLayout` |
 | `forge-platform cpu cache --json` | `cpu.discover_cache()` | `CacheHierarchy` |
 | `forge-platform cpu capabilities --json` | `cpu.capabilities()` | `Capabilities` |
+| `forge-platform cpu verify --json` | `cpu.verify()` | `Verification` |
 
 Pass `proc=Path(...)` to identity, topology and capability discovery, and
 `sys=Path(...)` to topology and cache discovery. Defaults are /proc and /sys.
@@ -78,8 +79,68 @@ and individual AVX-512 subsets. Missing records can limit that view.
 `compilable` requires toolchain evidence, `executable` requires instruction
 and OS state evidence, `utilized` requires observed workload use and
 `qualified` requires independent acceptance evidence. All four remain
-null. An AVX flag alone cannot authorize dispatch. FP-C04 can add native
-CPUID and XGETBV checks for the required register state.
+null in passive discovery. Only explicit verification can fill `executable`.
+
+## Execution verification
+
+On Linux x86-64, build the optional helper with GCC or Clang and C++17.
+Run these commands from the repository root. The last step is optional
+when passing the executable path directly.
+
+```sh
+make -C native forge-cpu-probe
+forge-platform cpu verify --probe ./native/forge-cpu-probe --timeout 5 --json
+make -C native install-cpu PREFIX="$HOME/.local"
+```
+
+Use a trusted executable on PATH (for example in $HOME/.local/bin) or an
+explicit path. No graphics headers or libraries are required. The target
+uses baseline x86-64. Keep optional ISA flags out of the build environment.
+Python never builds the helper. Other CPU commands and sampling never run it.
+
+```python
+from forge_platform import cpu
+
+report = cpu.verify(timeout=5)
+for feature in report.features or ():
+    print(feature.name, feature.executable, feature.execution_source)
+```
+
+The version 1 `verify` object contains `architecture`, `hwcap`, `hwcap2`,
+`features`, `status`, `reason` and `registers` alongside the common envelope.
+Each ExecutionFeature extends the discovery fields with `execution_source`.
+True indicates supported execution under the observed ABI and OS state,
+false indicates a missing prerequisite, and null means insufficient evidence.
+Compiler support, library use and workload qualification remain unknown.
+
+- On Linux x86-64, the helper reads CPUID leaf 1 (ecx1, edx1), leaf 7
+  subleaf 0 (ebx7, ecx7, edx7) and subleaf 1 (eax71). Unsupported leaves
+  yield zero. It reads XCR0 only with both XSAVE and OSXSAVE. The parent
+  validates a fixed-width forge-x86-64-v1 record before using any field.
+  The registers object includes these integers and nullable xcr0.
+  CPUID fills missing detection evidence. Linux x86-64 preserves XMM
+  state for SSE. AVX, AVX2 and FMA require their individual bits, AVX
+  and XCR0 mask 0x06. AVX-512 subsets also require AVX512F and mask
+  0xe6. Execution sources are CPUID and CPUID+XGETBV.
+  This is a helper observation without affinity changes. It cannot
+  guarantee identical capabilities across heterogeneous cores or after
+  migration. It does not run SIMD workloads.
+- On Linux ARM and Android/Termux ARM, no helper is required. Kernel
+  AT_HWCAP and AT_HWCAP2 describe process-usable extensions. AArch64
+  FMA follows FP (AT_HWCAP+architecture). ARM32 uses its separate VFP,
+  VFPv4 and NEON definitions. Unmapped extensions and cpuinfo-only
+  evidence leave execution unknown. No vector lengths or modes change.
+  The registers object is null outside successful x86-64 observations.
+
+Available and partial reports exit 0. Partial indicates incomplete
+execution evidence. Missing tools, unsupported architectures or absent
+masks yield unavailable (3). Failed probes exit 4 with a reason such as
+`timeout`, `illegal_instruction`, `execution_error`, `output_limit` or
+`malformed_output`. Passive evidence survives failures. The shared runner
+limits output to one MiB and isolates the child in a separate session.
+Timeouts must be positive and at most 60 seconds (default 5). Invalid
+arguments exit 2. For synthetic ARM checks, `verify` accepts the same
+`proc`, `machine` and `reader` arguments as `capabilities`.
 
 ## Integration and qualification
 
