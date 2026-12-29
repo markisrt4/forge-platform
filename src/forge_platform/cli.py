@@ -40,6 +40,12 @@ def main() -> int:
         cpu_action.add_argument("--probe", default="forge-cpu-probe")
         cpu_action.add_argument("--timeout", type=float, default=5)
         cpu_action.add_argument("--json", action="store_true")
+    for operation in ("compiler", "libraries"):
+        cpu_action = cpu_group.add_parser(operation)
+        if operation == "compiler":
+            cpu_action.add_argument("--cc", default="cc")
+        cpu_action.add_argument("--timeout", type=float, default=10)
+        cpu_action.add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -80,14 +86,20 @@ def main() -> int:
     report: Mapping[str, object]
     exit_code = 0
     try:
-        if args.group == "cpu" and args.command == "probe":
-            instructions = cpu.probe(helper=args.probe, timeout=args.timeout)
-            report = {"schema_version": 1, "command": "probe", **asdict(instructions)}
-            exit_code = {"unavailable": 3, "failed": 4}.get(instructions.status, 0)
-        elif args.group == "cpu" and args.command == "verify":
-            verification = cpu.verify(probe=args.probe, timeout=args.timeout)
-            report = {"schema_version": 1, "command": "verify", **asdict(verification)}
-            exit_code = {"unavailable": 3, "failed": 4}.get(verification.status, 0)
+        if args.group == "cpu" and args.command in ("probe", "verify", "compiler", "libraries"):
+            diagnostic: (
+                cpu.InstructionReport | cpu.Verification | cpu.CompilerReport | cpu.LibraryReport
+            )
+            if args.command == "probe":
+                diagnostic = cpu.probe(helper=args.probe, timeout=args.timeout)
+            elif args.command == "verify":
+                diagnostic = cpu.verify(probe=args.probe, timeout=args.timeout)
+            elif args.command == "compiler":
+                diagnostic = cpu.compiler(args.cc, timeout=args.timeout)
+            else:
+                diagnostic = cpu.libraries(timeout=args.timeout)
+            report = {"schema_version": 1, "command": args.command, **asdict(diagnostic)}
+            exit_code = {"unavailable": 3, "failed": 4}.get(diagnostic.status, 0)
         elif args.group == "cpu":
             report = {
                 "schema_version": 1,

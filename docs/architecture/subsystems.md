@@ -59,3 +59,10 @@ symbols. CPU verification keeps x86 helper observations separate from
 process-visible flags. Only explicit `cpu.probe()` runs ARM arithmetic.
 The baseline helper dispatches a single mask-authorized operation per
 child. Python checks every lane against an independent reference.
+
+Compiler and library diagnostics are opt-in CPU operations. Both use
+the bounded runner. Compiler evidence belongs to the selected target,
+independently of the observer ABI. Numerical packages load only in
+short-lived diagnostic interpreters. Dispatch and thread-pool metadata
+describe those children. Workload utilization and acceptance require
+separate evidence from the application.

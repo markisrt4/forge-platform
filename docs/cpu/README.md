@@ -17,6 +17,8 @@ command and its Python equivalent. Omit `--json` for labelled output.
 | `forge-platform cpu capabilities --json` | `cpu.capabilities()` | `Capabilities` |
 | `forge-platform cpu verify --json` | `cpu.verify()` | `Verification` |
 | `forge-platform cpu probe --json` | `cpu.probe()` | `InstructionReport` |
+| `forge-platform cpu compiler --json` | `cpu.compiler()` | `CompilerReport` |
+| `forge-platform cpu libraries --json` | `cpu.libraries()` | `LibraryReport` |
 
 Pass `proc=Path(...)` to identity, topology and capability discovery, and
 `sys=Path(...)` to topology and cache discovery. Defaults are /proc and /sys.
@@ -251,6 +253,98 @@ and dot product are optional and independent of baseline Pi 4 support.
 - Exit 0 indicates at least one pass and no failures. Unavailable siblings
   make this partial. Exit 2 indicates invalid arguments, 3 no observations
   and 4 any test failure. Inspect individual rows for coverage.
+
+## Compiler evidence
+
+```sh
+forge-platform cpu compiler --cc clang --timeout 10 --json
+forge-platform cpu compiler --cc aarch64-linux-gnu-gcc --json
+```
+
+```python
+from forge_platform import cpu
+
+report = cpu.compiler("gcc", timeout=10)
+for case in report.tests:
+    print(case.feature.name, case.feature.compilable, case.instruction, case.vectorization)
+```
+
+Pass a trusted C driver name or path, default `cc`. Use a cross-driver
+with an appropriate sysroot for another target. The v1 report includes
+`compiler`, `family`, `version`, `target` from -dumpmachine,
+`architecture`, `pointer_bits`, `byte_order`, `data_model`, ARM32
+`float_abi`, `predefined_isa` and `tests`. Scope is `compiler_target`.
+Preprocessor macros describe the default translation environment. Clang
+is recognized before its GCC compatibility macros. ARM base PCS identifies
+the calling convention and does not rule out hardware arithmetic.
+
+Each row records `feature`, `flags`, `flags_accepted`, `instruction`,
+`vectorization` and `reason`. A syntax-only flag check precedes the
+intrinsic fixture. The compiler translates temporary C input to assembly on
+stdout with strict floating-point semantics. Generated code is never
+linked or executed. The driver and its headers must be installed separately.
+
+| Target | Integer SIMD fixture | Fused FP32 fixture |
+| --- | --- | --- |
+| ARM32 | NEON with -mfpu=neon | -mfpu=neon-vfpv4 |
+| AArch64 | NEON with -march=armv8-a | -march=armv8-a |
+| x86-64 | AVX2 with -mavx2 | -mavx -mfma |
+
+Flags apply only to the individual fixture. A rejected flag or source sets
+`compilable` false for that exact invocation. Missing headers can cause a
+source rejection. Transport errors leave the result unknown. A recognized
+vector mnemonic in forge_simd is independent of a GCC or Clang positive
+vectorization remark for a separate unsigned addition loop. Missing
+remarks or unfamiliar assembler syntax leave those fields null. Neither
+the host ISA nor processor execution safety follows from cross-compilation.
+
+## Numerical library evidence
+
+```sh
+forge-platform cpu libraries --timeout 10 --json
+```
+
+```python
+report = cpu.libraries(timeout=10)
+for item in report.libraries:
+    if item.evidence:
+        print(item.feature.name, item.evidence["blas_build"], item.evidence["pools"])
+```
+
+Scope is `isolated_interpreter`. The v1 response records `interpreter`,
+`thread_environment` and `libraries` in NumPy, SciPy, pyFFTW order.
+Each optional package imports in a separate child using the current
+Python executable. A top-level package missing from that interpreter
+sets `feature.detected` false. Broken imports, invalid worker JSON and
+timeouts leave detection unknown. Sibling results survive. Only inspect
+trusted Python environments. A subprocess limits failure propagation
+but still runs package initialization code.
+
+Each successful row has a versioned `evidence` record. Metadata is
+best-effort and varies with library versions and OS permissions.
+
+- `name` and `version` identify the package. `blas_build` and
+  `lapack_build` come from package build metadata. `blas_provider`
+  identifies the SciPy double GEMM wrapper when available.
+- `baseline`, `dispatch` and `cpu_features` reflect NumPy's own
+  declarations. `selected` reports current add and multiply dispatch
+  targets by signature when NumPy exposes opt_func_info.
+- `fft_module` describes a visible FFT implementation or entry point.
+  `fft_workers` reports the SciPy or pyFFTW worker setting. Custom backends in
+  the calling process may differ.
+- `loaded` contains relevant shared object names observed in child
+  procfs maps. Dependencies can load additional libraries. `pools`
+  contains threadpoolctl observations when installed, including backend,
+  API, version, architecture, threading layer and configured thread count.
+  Environment settings are requests and may differ from pool settings.
+  An empty observed list and unavailable metadata (null) are distinct.
+
+Neither command measures throughput, calls numerical workloads, changes
+thread counts or infers utilization or workload qualification. Both
+include `status` and `reason`. Available and partial reports exit 0,
+invalid arguments 2, unavailable tools or packages 3 and failed
+diagnostics 4. Timeout is per child, positive and at most 60 seconds,
+default 10. Each child has the shared one MiB output limit.
 
 ## Integration and qualification
 

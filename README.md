@@ -46,3 +46,8 @@ target and explicitly select the trusted helper.
 make -C native forge-cpu-probe
 forge-platform cpu probe --probe ./native/forge-cpu-probe --json
 ```
+
+Inspect a C toolchain with `forge-platform cpu compiler --cc clang --json`
+and optional numerical packages with `forge-platform cpu libraries --json`.
+The [CPU guide](docs/cpu/README.md#compiler-evidence) explains the target
+ABI, generated instructions, dispatch selections and thread-pool reports.
