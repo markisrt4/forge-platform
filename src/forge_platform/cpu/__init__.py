@@ -5,6 +5,7 @@ from ._x86 import Registers
 from .abi import ProcessABI, process_abi
 from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
+from .comparison import BenchmarkContext, Comparison, CpuBenchmark, benchmark
 from .compiler import Compilation, CompilerReport, Vectorization, compiler
 from .instructions import InstructionReport, InstructionResult, probe
 from .inventory import (
@@ -18,15 +19,22 @@ from .inventory import (
 from .layout import observer_affinity, topology
 from .libraries import Library, LibraryReport, libraries
 from .models import CpuCore, CpuTopology, FrequencyPolicy
+from .profiles import PROFILE_NAMES, AccelerationProfile, BuildVariant, profile
 from .verification import ExecutionFeature, Verification, VerificationStatus, verify
 
 __all__ = [
+    "PROFILE_NAMES",
+    "AccelerationProfile",
+    "BenchmarkContext",
+    "BuildVariant",
     "Cache",
     "CacheHierarchy",
     "Capabilities",
     "Capability",
+    "Comparison",
     "Compilation",
     "CompilerReport",
+    "CpuBenchmark",
     "CpuCore",
     "CpuIdentity",
     "CpuInventory",
@@ -46,6 +54,7 @@ __all__ = [
     "Vectorization",
     "Verification",
     "VerificationStatus",
+    "benchmark",
     "capabilities",
     "compiler",
     "detect",
@@ -55,6 +64,7 @@ __all__ = [
     "observer_affinity",
     "probe",
     "process_abi",
+    "profile",
     "topology",
     "verify",
 ]

@@ -46,6 +46,21 @@ def main() -> int:
             cpu_action.add_argument("--cc", default="cc")
         cpu_action.add_argument("--timeout", type=float, default=10)
         cpu_action.add_argument("--json", action="store_true")
+    bench = cpu_group.add_parser("benchmark")
+    bench.add_argument("--helper", default="forge-cpu-benchmark")
+    bench.add_argument("--size", type=int, default=262144)
+    bench.add_argument("--passes", type=int, default=32)
+    bench.add_argument("--warmups", type=int, default=3)
+    bench.add_argument("--repetitions", type=int, default=5)
+    bench.add_argument("--numpy", action="store_true")
+    plan_cpu = cpu_group.add_parser("profile")
+    plan_cpu.add_argument("--profile", choices=cpu.PROFILE_NAMES, default="portable")
+    plan_cpu.add_argument("--cc", default="cc")
+    plan_cpu.add_argument("--target")
+    for action_cpu in (bench, plan_cpu):
+        action_cpu.add_argument("--probe", default="forge-cpu-probe")
+        action_cpu.add_argument("--timeout", type=float, default=10)
+        action_cpu.add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -86,11 +101,42 @@ def main() -> int:
     report: Mapping[str, object]
     exit_code = 0
     try:
-        if args.group == "cpu" and args.command in ("probe", "verify", "compiler", "libraries"):
+        if args.group == "cpu" and args.command in (
+            "probe",
+            "verify",
+            "compiler",
+            "libraries",
+            "benchmark",
+            "profile",
+        ):
             diagnostic: (
-                cpu.InstructionReport | cpu.Verification | cpu.CompilerReport | cpu.LibraryReport
+                cpu.InstructionReport
+                | cpu.Verification
+                | cpu.CompilerReport
+                | cpu.LibraryReport
+                | cpu.CpuBenchmark
+                | cpu.AccelerationProfile
             )
-            if args.command == "probe":
+            if args.command == "benchmark":
+                diagnostic = cpu.benchmark(
+                    helper=args.helper,
+                    probe=args.probe,
+                    size=args.size,
+                    passes=args.passes,
+                    warmups=args.warmups,
+                    repetitions=args.repetitions,
+                    numpy=args.numpy,
+                    timeout=args.timeout,
+                )
+            elif args.command == "profile":
+                diagnostic = cpu.profile(
+                    args.profile,
+                    cc=args.cc,
+                    target=args.target,
+                    probe=args.probe,
+                    timeout=args.timeout,
+                )
+            elif args.command == "probe":
                 diagnostic = cpu.probe(helper=args.probe, timeout=args.timeout)
             elif args.command == "verify":
                 diagnostic = cpu.verify(probe=args.probe, timeout=args.timeout)

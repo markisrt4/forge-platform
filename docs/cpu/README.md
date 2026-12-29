@@ -19,6 +19,10 @@ command and its Python equivalent. Omit `--json` for labelled output.
 | `forge-platform cpu probe --json` | `cpu.probe()` | `InstructionReport` |
 | `forge-platform cpu compiler --json` | `cpu.compiler()` | `CompilerReport` |
 | `forge-platform cpu libraries --json` | `cpu.libraries()` | `LibraryReport` |
+| `forge-platform cpu benchmark --json` | `cpu.benchmark()` | `CpuBenchmark` |
+| `forge-platform cpu profile --json` | `cpu.profile()` | `AccelerationProfile` |
+
+See [comparisons and SDK build profiles](comparisons.md) for native build steps, measurement units and version 1 contracts.
 
 Pass `proc=Path(...)` to identity, topology and capability discovery, and
 `sys=Path(...)` to topology and cache discovery. Defaults are /proc and /sys.

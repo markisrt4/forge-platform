@@ -64,3 +64,39 @@ $(CPU_OBJECTS):
 	}
 endif
 endif
+
+# Comparative kernels use separate objects so ISA and vectorization flags
+# cannot affect the dispatcher, reference calculation or scalar baseline.
+ifneq ($(filter forge-cpu-benchmark install-cpu-benchmark,$(MAKECMDGOALS)),)
+BENCH_TARGET := $(shell $(CXX) $(CPPFLAGS) $(CXXFLAGS) -dumpmachine)
+BENCH_FLAGS = $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -O3 -fno-lto -fno-fast-math -ffp-contract=off
+ifneq ($(filter x86_64-% amd64-%,$(BENCH_TARGET)),)
+BENCH_BASE = -march=x86-64 -mtune=generic
+BENCH_SIMD = $(BENCH_BASE) -mavx2
+BENCH_FMA = $(BENCH_BASE) -mavx -mfma
+else ifneq ($(filter aarch64-% arm64-%,$(BENCH_TARGET)),)
+BENCH_BASE = -march=armv8-a
+BENCH_SIMD = $(BENCH_BASE)
+BENCH_FMA = $(BENCH_BASE)
+else ifneq ($(filter arm%,$(BENCH_TARGET)),)
+BENCH_BASE = -march=armv7-a -mfpu=vfpv3-d16
+BENCH_SIMD = -march=armv7-a -mfpu=neon
+BENCH_FMA = -march=armv7-a -mfpu=neon-vfpv4
+else
+$(error Unsupported CPU benchmark target: $(BENCH_TARGET))
+endif
+BENCH_DIR = .cpu-build/benchmark
+BENCH_SCALAR = $(BENCH_BASE) -fno-tree-vectorize -fno-tree-slp-vectorize
+.PHONY: forge-cpu-benchmark install-cpu-benchmark
+forge-cpu-benchmark:
+	@mkdir -p $(BENCH_DIR)
+	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -DKERNEL=scalar -DSCALAR -c benchmark_kernel.cpp -o $(BENCH_DIR)/scalar.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) -DKERNEL=automatic -c benchmark_kernel.cpp -o $(BENCH_DIR)/auto.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_SIMD) -DKERNEL=simd -DSIMD -c benchmark_kernel.cpp -o $(BENCH_DIR)/simd.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_FMA) -DKERNEL=fused -DFUSED -c benchmark_kernel.cpp -o $(BENCH_DIR)/fma.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -c benchmark_main.cpp -o $(BENCH_DIR)/main.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) $(addprefix $(BENCH_DIR)/,main.o scalar.o auto.o simd.o fma.o) $(LDFLAGS) -o $@
+
+install-cpu-benchmark: forge-cpu-benchmark
+	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/$<"
+endif

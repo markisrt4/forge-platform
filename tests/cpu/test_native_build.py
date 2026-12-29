@@ -49,3 +49,27 @@ def test_default_graphics_target() -> None:
     plan = subprocess.run(["make", "-Bn"], cwd=NATIVE, capture_output=True, text=True, check=True)
     assert "egl_probe.cpp" in plan.stdout
     assert "cpu-probe" not in plan.stdout
+
+
+@pytest.mark.parametrize(
+    ("target", "optional"),
+    [
+        ("aarch64-linux-gnu", "-march=armv8-a"),
+        ("arm-linux-gnueabihf", "-mfpu=neon-vfpv4"),
+        ("x86_64-linux-gnu", "-mavx2"),
+    ],
+)
+def test_benchmark_objects(target: str, optional: str) -> None:
+    plan = subprocess.run(
+        ["make", "-n", "forge-cpu-benchmark", f"BENCH_TARGET={target}"],
+        cwd=NATIVE,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    scalar = next(line for line in plan.splitlines() if "-DKERNEL=scalar" in line)
+    assert "-fno-tree-vectorize" in scalar and "-ffp-contract=off" in scalar
+    assert optional in plan and "-ffast-math" not in plan and "-march=native" not in plan
+    for line in plan.splitlines():
+        if "-DKERNEL=simd" not in line and "-DKERNEL=fused" not in line:
+            assert not any(flag in line for flag in ("-mfpu=neon", "-mavx2", "-mfma"))

@@ -51,3 +51,12 @@ Inspect a C toolchain with `forge-platform cpu compiler --cc clang --json`
 and optional numerical packages with `forge-platform cpu libraries --json`.
 The [CPU guide](docs/cpu/README.md#compiler-evidence) explains the target
 ABI, generated instructions, dispatch selections and thread-pool reports.
+
+Use [CPU comparisons and SDK profiles](docs/cpu/comparisons.md) to
+measure checked arithmetic or generate a target-specific C build plan.
+
+```sh
+make -C native forge-cpu-benchmark forge-cpu-probe
+forge-platform cpu benchmark --helper ./native/forge-cpu-benchmark --probe ./native/forge-cpu-probe --json
+forge-platform cpu profile --profile runtime-dispatch --cc cc --json
+```
