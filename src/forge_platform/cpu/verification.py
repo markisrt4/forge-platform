@@ -1,7 +1,9 @@
 """! @brief Explicit execution checks, independent of workload qualification."""
 
+import ctypes
 import math
 import signal
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -22,6 +24,32 @@ VerificationStatus = Literal["available", "partial", "unavailable", "failed"]
 
 
 @dataclass(frozen=True)
+class VectorLengths:
+    """! @brief Linux GET_VL observations for one calling thread, in bytes."""
+
+    thread_id: int
+    sve_bytes: int | None
+    sme_bytes: int | None
+
+
+def _length(option: int) -> int | None:
+    try:
+        raw = ctypes.CDLL(None).prctl(option, *(ctypes.c_ulong(0) for _ in range(4)))
+    except (OSError, AttributeError):
+        return None
+    size = raw & 0xFFFF
+    return size if raw >= 0 and 16 <= size <= 256 and size % 16 == 0 else None
+
+
+def _lengths(info: Capabilities) -> VectorLengths:
+    return VectorLengths(
+        threading.get_native_id(),
+        _length(51) if (info.hwcap or 0) & (1 << 22) else None,
+        _length(64) if (info.hwcap2 or 0) & (1 << 23) else None,
+    )
+
+
+@dataclass(frozen=True)
 class Verification:
     """! @brief Process execution evidence and diagnostic outcome."""
 
@@ -37,6 +65,7 @@ class Verification:
     contradictions: tuple[str, ...] = ()
     hwcap_source: str | None = None
     hwcap2_source: str | None = None
+    vector_lengths: VectorLengths | None = None
 
 
 def _feature(item: Capability, info: Capabilities, registers: Registers | None) -> ExecutionFeature:
@@ -133,4 +162,10 @@ def verify(
         conflicts,
         info.hwcap_source,
         info.hwcap2_source,
+        _lengths(info)
+        if info.architecture in ("aarch64", "arm64")
+        and machine is None
+        and reader is None
+        and proc == Path("/proc")
+        else None,
     )

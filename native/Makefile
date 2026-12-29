@@ -53,7 +53,7 @@ CPU_OBJECTS = $(addprefix $(CPU_DIR)/,$(addsuffix .o,$(CPU_TESTS)))
 .PHONY: $(CPU_OBJECTS)
 forge-cpu-probe: $(CPU_OBJECTS)
 	$(CXX) $(CPU_FLAGS) $(BASE) -c arm_main.cpp -o $(CPU_DIR)/main.o
-	$(CXX) $(CPU_FLAGS) $(BASE) $(CPU_DIR)/main.o $(CPU_OBJECTS) $(LDFLAGS) -o forge-cpu-probe
+	$(CXX) $(CPU_FLAGS) $(BASE) $(CPU_DIR)/main.o $(CPU_OBJECTS) $(EXT) $(LDFLAGS) -o forge-cpu-probe
 
 OP = $(basename $(notdir $@))
 $(CPU_OBJECTS):
@@ -90,13 +90,26 @@ BENCH_SCALAR = $(BENCH_BASE) -fno-tree-vectorize -fno-tree-slp-vectorize
 .PHONY: forge-cpu-benchmark install-cpu-benchmark
 forge-cpu-benchmark:
 	@mkdir -p $(BENCH_DIR)
-	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -DKERNEL=scalar -DSCALAR -c benchmark_kernel.cpp -o $(BENCH_DIR)/scalar.o
-	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) -DKERNEL=automatic -c benchmark_kernel.cpp -o $(BENCH_DIR)/auto.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -DKERNEL=scalar -DFIXED=qscalar -DMATRIX=gscalar -DSCALAR -c benchmark_kernel.cpp -o $(BENCH_DIR)/scalar.o
+	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) -DKERNEL=automatic -DFIXED=qauto -DMATRIX=gauto -c benchmark_kernel.cpp -o $(BENCH_DIR)/auto.o
 	$(CXX) $(BENCH_FLAGS) $(BENCH_SIMD) -DKERNEL=simd -DSIMD -c benchmark_kernel.cpp -o $(BENCH_DIR)/simd.o
 	$(CXX) $(BENCH_FLAGS) $(BENCH_FMA) -DKERNEL=fused -DFUSED -c benchmark_kernel.cpp -o $(BENCH_DIR)/fma.o
 	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -c benchmark_main.cpp -o $(BENCH_DIR)/main.o
-	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) $(addprefix $(BENCH_DIR)/,main.o scalar.o auto.o simd.o fma.o) $(LDFLAGS) -o $@
+	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) $(addprefix $(BENCH_DIR)/,main.o scalar.o auto.o simd.o fma.o) $(EXT) $(LDFLAGS) -ldl -o $@
 
 install-cpu-benchmark: forge-cpu-benchmark
 	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/$<"
+endif
+
+# Independent assembler support. Weak references remain null on old toolchains.
+ifneq ($(filter aarch64-% arm64-%,$(CPU_TARGET) $(BENCH_TARGET)),)
+EXT = $(addprefix .cpu-build/extended/,fcma.o sve.o sve2.o sme.o)
+.PHONY: $(EXT)
+$(EXT):
+	@mkdir -p $(@D)
+	@$(CXX) $(CPPFLAGS) -c $(basename $(notdir $@)).S -o $@ || { \
+	  echo "Unavailable ISA object $@" >&2; \
+	  $(CXX) $(CPPFLAGS) -x assembler -c /dev/null -o $@; \
+	}
+forge-cpu-probe forge-cpu-benchmark: $(EXT)
 endif

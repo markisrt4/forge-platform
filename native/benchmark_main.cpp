@@ -1,5 +1,7 @@
 //! @file benchmark_main.cpp
 //! @brief Baseline-only dispatcher, exact reference and monotonic trial timer.
+#include "extended.h"
+#include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,12 +61,107 @@ static bool parity(char op, int n, const float *out) {
     return true;
 }
 
+
+using Fixed = void(int,const int16_t*,const int16_t*,int16_t*);
+using Matrix = void(int,const float*,const float*,float*);
+extern Fixed qscalar, qauto;
+extern Matrix gscalar, gauto;
+extern Extended empty_call;
+using Gemm = void(int,int,int,int,int,int,float,const float*,int,const float*,int,float,float*,int);
+
+//! @brief Only the standard 32-bit CBLAS integer interface is supported.
+static Gemm *openblas() {
+    void *lib = dlopen("libopenblas.so.0", RTLD_NOW|RTLD_LOCAL);
+    if (!lib) lib = dlopen("libopenblas.so", RTLD_NOW|RTLD_LOCAL);
+    if (!lib) return nullptr;
+    auto config = reinterpret_cast<char *(*)()>(dlsym(lib,"openblas_get_config"));
+    const char *version = config ? config() : nullptr;
+    if (!version || !strstr(version,"OpenBLAS") || strstr(version,"USE64BITINT")) return nullptr;
+    return reinterpret_cast<Gemm *>(dlsym(lib,"cblas_sgemm"));
+}
+
+//! @brief Same timing and parity boundary for all new workloads.
+static int advanced(char op, const char *name, int n, int passes, int warmups) {
+    bool base = !strcmp(name,"scalar"), automatic_case = !strcmp(name,"auto");
+    bool fixed = op == 'f', matrix = op == 'g', transition = op == 't';
+    if (matrix && n > 256) return 2;
+    int vl = 0;
+    Extended *fn = nullptr;
+#ifdef __aarch64__
+    bool missing = false;
+    fn = resolve(op, name, vl, missing);
+    if (missing) return 6;
+#endif
+    Gemm *blas = matrix && !strcmp(name,"openblas") ? openblas() : nullptr;
+    if (transition && base) fn = empty_call;
+    if (!fn && !blas && !((fixed || matrix) && (base || automatic_case))) return 3;
+    const int count = matrix ? n*n : transition ? 1 : n;
+    const size_t bytes = count*(fixed ? sizeof(int16_t) : sizeof(float));
+    void *data = calloc(3,bytes);
+    if (!data) return 4;
+    void *second = static_cast<char *>(data)+bytes;
+    void *dest = static_cast<char *>(second)+bytes;
+    auto a = static_cast<float *>(data), b = static_cast<float *>(second);
+    auto out = static_cast<float *>(dest);
+    auto x = static_cast<int16_t *>(data), y = static_cast<int16_t *>(second);
+    auto q = static_cast<int16_t *>(dest);
+    for (int i=0; i<count; ++i) {
+        if (fixed) {
+            x[i] = int((i*17389u)&65535)-32768;
+            y[i] = int((i*9511u)&65535)-32768;
+        } else {
+            a[i] = (i%31-15)/4.f;
+            b[i] = (i%23-11)/4.f;
+        }
+    }
+    auto run = [&] {
+        if (transition) {
+            for (int i=0; i<n; ++i) fn(0,nullptr,nullptr,nullptr);
+        } else if (fn) fn(n,data,second,dest);
+        else if (blas) blas(101,112,111,n,n,n,1,a,n,b,n,0,out,n);
+        else if (fixed) (base ? qscalar : qauto)(n,x,y,q);
+        else (base ? gscalar : gauto)(n,a,b,out);
+    };
+    auto check = [&] {
+        if (transition) return true;
+        if (!fixed && !matrix) return parity(op,n,out);
+        for (int i=0; i<count; ++i) {
+            if (fixed) {
+                int product = x[i]*y[i]+16384;
+                int expected = product/32768 - (product%32768 < 0);
+                if (q[i] != (expected == 32768 ? 32767 : expected)) return false;
+            } else {
+                double sum = 0;
+                for (int k=0; k<n; ++k) sum += double(a[k*n+i/n])*b[k*n+i%n];
+                if (out[i] != sum) return false;
+            }
+        }
+        return true;
+    };
+    for (int i=0; i<warmups; ++i) run();
+    if (!check()) return 5;
+    memset(dest,0xff,bytes);
+    int64_t start = now_ns();
+    for (int i=0; i<passes; ++i) run();
+    int64_t end = now_ns();
+    if (!check()) return 5;
+    free(data);
+    if (start < 0 || end <= start) return 4;
+    printf("forge-bench-v1 %s %c %s %d %d %d pass %lld",abi,op,name,n,passes,warmups,
+           (long long)(end-start));
+    if (vl) printf(" vl=%d",vl);
+    putchar('\n');
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 7 || strcmp(abi, argv[1]) || strlen(argv[2]) != 1) return 2;
     const char op = argv[2][0];
     const int n = number(argv[4], 8388608), passes = number(argv[5], 256);
     const int warmups = number(argv[6], 16);
-    if (!strchr("rcm", op) || !n || n%8 || !passes || !warmups) return 2;
+    if (!op || !strchr("rcmfgt", op) || !n || n%8 || !passes || !warmups) return 2;
+    if (strchr("fgt",op) || !strcmp(argv[3],"sve") || !strcmp(argv[3],"fcma"))
+        return advanced(op,argv[3],n,passes,warmups);
     Kernel *kernel;
     if (!strcmp(argv[3], "scalar")) kernel = scalar;
     else if (!strcmp(argv[3], "auto")) kernel = automatic;

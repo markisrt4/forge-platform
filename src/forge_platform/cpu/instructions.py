@@ -23,6 +23,7 @@ class InstructionResult:
     expected: str
     observed: str | None = None
     exit_code: int | None = None
+    vector_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -49,12 +50,19 @@ _TESTS = {
     "fp16": (("neon", "fp", "fp16"), "4380" * 8),
     "dotprod": (("neon", "dotprod"), "ffffffe9" * 4),  # 1 + 4*2*(-3)
 }
+# a=(1,2,3,4), b=(2,1,4,3). Complex product, a*b+a and A^T B.
+_EXTRA = {
+    "fcma": (("fp", "neon", "fcma"), "0000000040a000000000000041c80000"),
+    "sve": (("fp", "sve"), "40400000408000004170000041800000"),
+    "sve2": (("fp", "sve", "sve2"), "2000" * 8),
+    "sme": (("fp", "sme", "sme_f32f32"), "416000004120000041a0000041600000"),
+}
 
 
 def _test(
     name: str, abi: str, gates: dict[str, bool | None], helper: str, timeout: float
 ) -> InstructionResult:
-    required, expected = _TESTS[name]
+    required, expected = (_EXTRA if name in _EXTRA else _TESTS)[name]
     if abi == "arm" and name in {"fp64", "fma64"}:
         return InstructionResult(name, "unsupported", "requires_aarch64", required, expected)
     if any(gates.get(key) is False for key in required):
@@ -76,7 +84,8 @@ def _test(
         )
         return InstructionResult(name, "failed", reason, required, expected, exit_code=code)
     frame = re.fullmatch(
-        rf"forge-arm-v1 {abi} {name} ([0-9a-f]{{32}}|uncompiled|no_mask|rejected)\n", output
+        rf"forge-arm-v1 {abi} {name} ([0-9a-f]{{32}}|uncompiled|no_mask|rejected)(?: vl=([1-9][0-9]{{1,2}}))?\n",
+        output,
     )
     if not frame:
         return InstructionResult(
@@ -85,11 +94,16 @@ def _test(
     value = frame[1]
     if value in ("uncompiled", "no_mask", "rejected"):
         return InstructionResult(name, "unavailable", value, required, expected, exit_code=code)
+    vl = int(frame[2]) if frame[2] else None
+    if (name in ("sve", "sve2", "sme")) != bool(vl) or (vl and (vl % 16 or vl > 256)):
+        return InstructionResult(
+            name, "failed", "malformed_output", required, expected, exit_code=code
+        )
     if value != expected:
         return InstructionResult(
-            name, "failed", "numerical_mismatch", required, expected, value, code
+            name, "failed", "numerical_mismatch", required, expected, value, code, vl
         )
-    return InstructionResult(name, "passed", None, required, expected, value, code)
+    return InstructionResult(name, "passed", None, required, expected, value, code, vl)
 
 
 def probe(
@@ -98,9 +112,11 @@ def probe(
     machine: str | None = None,
     reader: MaskReader | None = None,
     helper: str = "forge-cpu-probe",
+    extended: bool = False,
     timeout: float = 5,
 ) -> InstructionReport:
     """! @brief Run each mask-authorized ARM operation in a fresh child.
+    @param extended Add AArch64 vector and matrix operations.
     @param proc Procfs root for passive evidence.
     @param machine Optional ABI override for fixtures.
     @param reader Optional mask reader for fixtures.
@@ -116,10 +132,17 @@ def probe(
     if "neon" not in features:
         return InstructionReport("unavailable", "unsupported_architecture", info, helper, ())
     abi = "aarch64" if "asimd" in features else "arm"
-    gates = {name: item.detected for name, item in features.items() if item.source == "AT_HWCAP"}
+    gates = {
+        name: item.detected
+        for name, item in features.items()
+        if item.source in ("AT_HWCAP", "AT_HWCAP2")
+    }
     if abi == "aarch64":
         gates["fma"] = gates.get("fp")
-    tests = tuple(_test(name, abi, gates, helper, timeout) for name in _TESTS)
+        if info.hwcap2 is not None:
+            gates["sme_f32f32"] = bool(info.hwcap2 & (1 << 29))
+    names = [*_TESTS, *(_EXTRA if extended and abi == "aarch64" else {})]
+    tests = tuple(_test(name, abi, gates, helper, timeout) for name in names)
     states = {test.status for test in tests}
     if "failed" in states:
         return InstructionReport("failed", "test_failed", info, helper, tests)

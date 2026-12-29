@@ -20,7 +20,7 @@ from .layout import observer_affinity, topology
 from .libraries import Library, LibraryReport, libraries
 from .models import CpuCore, CpuTopology, FrequencyPolicy
 from .profiles import PROFILE_NAMES, AccelerationProfile, BuildVariant, profile
-from .verification import ExecutionFeature, Verification, VerificationStatus, verify
+from .verification import ExecutionFeature, VectorLengths, Verification, VerificationStatus, verify
 
 __all__ = [
     "PROFILE_NAMES",
@@ -52,6 +52,7 @@ __all__ = [
     "Registers",
     "ThreadPool",
     "Vectorization",
+    "VectorLengths",
     "Verification",
     "VerificationStatus",
     "benchmark",

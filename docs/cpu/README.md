@@ -22,6 +22,10 @@ command and its Python equivalent. Omit `--json` for labelled output.
 | `forge-platform cpu benchmark --json` | `cpu.benchmark()` | `CpuBenchmark` |
 | `forge-platform cpu profile --json` | `cpu.profile()` | `AccelerationProfile` |
 
+For FCMA, SVE, SVE2 and SME use [extended diagnostics](comparisons.md#extended-diagnostics-fp-c16).
+The compiler, active probe and benchmark accept `--extended`. Live AArch64
+verification reads the observer thread's vector lengths without setting them.
+
 See [comparisons and SDK build profiles](comparisons.md) for native build steps, measurement units and version 1 contracts.
 
 Pass `proc=Path(...)` to identity, topology and capability discovery, and

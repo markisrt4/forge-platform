@@ -37,12 +37,15 @@ def main() -> int:
         cpu_group.add_parser(name).add_argument("--json", action="store_true")
     for operation in ("verify", "probe"):
         cpu_action = cpu_group.add_parser(operation)
+        if operation == "probe":
+            cpu_action.add_argument("--extended", action="store_true")
         cpu_action.add_argument("--probe", default="forge-cpu-probe")
         cpu_action.add_argument("--timeout", type=float, default=5)
         cpu_action.add_argument("--json", action="store_true")
     for operation in ("compiler", "libraries"):
         cpu_action = cpu_group.add_parser(operation)
         if operation == "compiler":
+            cpu_action.add_argument("--extended", action="store_true")
             cpu_action.add_argument("--cc", default="cc")
         cpu_action.add_argument("--timeout", type=float, default=10)
         cpu_action.add_argument("--json", action="store_true")
@@ -52,6 +55,9 @@ def main() -> int:
     bench.add_argument("--passes", type=int, default=32)
     bench.add_argument("--warmups", type=int, default=3)
     bench.add_argument("--repetitions", type=int, default=5)
+    bench.add_argument("--extended", action="store_true")
+    bench.add_argument("--openblas", action="store_true")
+    bench.add_argument("--matrix-size", type=int, default=64)
     bench.add_argument("--numpy", action="store_true")
     plan_cpu = cpu_group.add_parser("profile")
     plan_cpu.add_argument("--profile", choices=cpu.PROFILE_NAMES, default="portable")
@@ -126,6 +132,9 @@ def main() -> int:
                     warmups=args.warmups,
                     repetitions=args.repetitions,
                     numpy=args.numpy,
+                    extended=args.extended,
+                    openblas=args.openblas,
+                    matrix_size=args.matrix_size,
                     timeout=args.timeout,
                 )
             elif args.command == "profile":
@@ -137,11 +146,13 @@ def main() -> int:
                     timeout=args.timeout,
                 )
             elif args.command == "probe":
-                diagnostic = cpu.probe(helper=args.probe, timeout=args.timeout)
+                diagnostic = cpu.probe(
+                    extended=args.extended, helper=args.probe, timeout=args.timeout
+                )
             elif args.command == "verify":
                 diagnostic = cpu.verify(probe=args.probe, timeout=args.timeout)
             elif args.command == "compiler":
-                diagnostic = cpu.compiler(args.cc, timeout=args.timeout)
+                diagnostic = cpu.compiler(args.cc, extended=args.extended, timeout=args.timeout)
             else:
                 diagnostic = cpu.libraries(timeout=args.timeout)
             report = {"schema_version": 1, "command": args.command, **asdict(diagnostic)}

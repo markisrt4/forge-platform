@@ -88,6 +88,71 @@ describes eligibility, not residency. Frequency snapshots and thermal
 samples can miss short events. Copy throughput can reflect cache reuse
 and is not a measurement of DRAM bus traffic. Try several working sets.
 
+## Extended diagnostics (FP-C16)
+
+Rebuild **both** helpers before opting in. On Termux, from the repository root
+with the current package on the Python path, use the following sequence.
+
+```sh
+make -C native forge-cpu-probe forge-cpu-benchmark CXX=clang++
+forge-platform cpu compiler --extended --cc clang --json
+forge-platform cpu verify --json
+forge-platform cpu probe --extended --probe ./native/forge-cpu-probe --json
+forge-platform cpu benchmark --extended --openblas --matrix-size 64 \
+  --helper ./native/forge-cpu-benchmark --probe ./native/forge-cpu-probe --json
+```
+
+The Python equivalents use `cpu.compiler("clang", extended=True)`,
+`cpu.verify()`, `cpu.probe(extended=True)` and
+`cpu.benchmark(extended=True, openblas=True, matrix_size=64)` with installed
+helpers. Extended compiler rows use separate ACLE fixtures. Inspect
+`instruction` for FCMLA, SVE FADD, SQRDMULH or FMOPA. An assembler may support
+the native objects even when the C compiler lacks an ACLE header. These
+diagnostics do not change SDK profile flags or qualify an application.
+
+On live AArch64, `verify().vector_lengths` gives the calling Linux
+`thread_id`, `sve_bytes` and streaming `sme_bytes` from PR_SVE_GET_VL and
+PR_SME_GET_VL. No lengths are set. Restricted or missing observations yield
+null. Fixtures never query the live thread. Each scalable child independently
+checks its own masks and GET_VL before dispatch. Its `vector_bytes` can differ
+from the observer after exec. The extended wire frames append ` vl=N` only
+for scalable successes. The observer rejects inconsistent lengths across
+repetitions of a case. Separate cases may observe different lengths.
+
+| Workload | Explicit operation | Reference and units |
+| --- | --- | --- |
+| complex | FCMA with rotations 0 and 90 | Interleaved FP32 product, complex pairs/s |
+| real | Predicated SVE multiply and add | FP32 x*y+x, elements/s |
+| fixed | SVE2 SQRDMULH | Signed Q15, size elements/pass, elements/s |
+| matrix | SME FMOPA into ZA | Row-major A transposed times B, 2N³ FLOP/pass |
+| transition | SME SMSTART and SMSTOP | 1024 round trips/pass, calls/s |
+
+FP32 inputs use exact quarters. Matrix parity uses a separate double
+dot product for every output. The Q15 reference floors (a*b+16384)/32768
+and saturates the positive extreme, including −32768 times −32768.
+Both checks run after warmup and timed passes. Scalar and auto controls
+also run on supported non-AArch64 targets. The optional `matrix_size`
+is the order N, 8 through 256 in steps of eight, default 64. Try 24 and
+a vector size of 264 to exercise tails on wider implementations.
+
+SME matrix dispatch requires both SME and HWCAP2_SME_F32F32 (bit 29).
+The transition test requires only SME and a readable streaming length.
+It reports `median_ns_per_call` including loop, call and register preservation
+costs. Compare with the scalar empty-call row. Parity and speedup are null
+for these non-arithmetic controls. The matrix timing includes one transition
+pair per multiply. The private ZA routines assume a fresh non-streaming
+helper without live ZA state and must stay inside that boundary.
+
+`--openblas` enables the matrix controls independently and dynamically
+loads libopenblas.so.0 or libopenblas.so in a separate child. It requires
+openblas_get_config and standard 32-bit-integer cblas_sgemm. Missing or
+ILP64 builds leave the row unavailable. Threading and internal dispatch
+remain library defaults, so the comparison can include multiple threads.
+No OpenBLAS headers or package are required. Missing optional assembler
+support produces a build warning and leaves the corresponding weak entry
+unavailable. Successful independent rows survive a skip or failed parity
+check. All additions are optional fields or rows within JSON version 1.
+
 ## CMake-facing profile JSON v1
 
 ```sh

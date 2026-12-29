@@ -119,7 +119,7 @@ def test_cli(status: cpu.VerificationStatus, code: int, capsys: pytest.CaptureFi
         patch.object(cpu, "probe", return_value=report) as run,
     ):
         assert cli.main() == code
-        run.assert_called_once_with(helper="test", timeout=5)
+        run.assert_called_once_with(helper="test", timeout=5, extended=False)
     assert (
         capsys.readouterr().out
         == json.dumps({"schema_version": 1, "command": "probe", **asdict(report)}, sort_keys=True)

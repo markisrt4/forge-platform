@@ -142,11 +142,11 @@ def test_contract(
 ) -> None:
     args = ["forge-platform", "cpu", command, "--timeout", "2", "--json"]
     if command == "compiler":
-        args.extend(["--cc", "clang"])
+        args.extend(["--cc", "clang", "--extended"])
     with patch.object(sys, "argv", args), patch.object(cpu, command, return_value=report) as run:
         assert cli.main() == exit_code
         if command == "compiler":
-            run.assert_called_once_with("clang", timeout=2)
+            run.assert_called_once_with("clang", timeout=2, extended=True)
         else:
             run.assert_called_once_with(timeout=2)
     assert (

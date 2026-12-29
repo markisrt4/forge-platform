@@ -47,6 +47,8 @@ class Comparison:
     peak_celsius: float | None = None
     before: BenchmarkContext | None = None
     after: BenchmarkContext | None = None
+    vector_bytes: int | None = None
+    median_ns_per_call: float | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,7 @@ class CpuBenchmark:
     scope: str = "helper_local"
     protocol: str = "forge-bench-v1"
     schema_version: int = 1
+    matrix_size: int | None = None
 
 
 def _context(backend: "LinuxPerformanceBackend") -> BenchmarkContext:
@@ -77,7 +80,9 @@ def _context(backend: "LinuxPerformanceBackend") -> BenchmarkContext:
     )
 
 
-def _trial(helper: str, args: list[str], timeout: float) -> tuple[int | None, str | None]:
+def _trial(
+    helper: str, args: list[str], timeout: float, lengths: list[int] | None = None
+) -> tuple[int | None, str | None]:
     numpy = args[2] == "numpy"
     command = sys.executable if numpy else helper
     argv = [str(Path(__file__).with_name("_numpy_benchmark.py")), *args] if numpy else args
@@ -87,6 +92,10 @@ def _trial(helper: str, args: list[str], timeout: float) -> tuple[int | None, st
         return None, "execution_error"
     code = result.get("exit_code")
     if result["status"] != "available":
+        if code == 6 and not numpy:
+            return None, "uncompiled"
+        if code == 3 and args[2] == "openblas":
+            return None, "openblas_unavailable"
         if code == 3:
             return None, "numpy_missing" if numpy else "child_rejected"
         if code == 5:
@@ -95,9 +104,19 @@ def _trial(helper: str, args: list[str], timeout: float) -> tuple[int | None, st
             return None, "illegal_instruction"
         return None, result.get("reason", "execution_error")
     prefix = "forge-bench-v1 " + " ".join(args) + " pass "
-    match = re.fullmatch(re.escape(prefix) + r"([1-9][0-9]{0,17})\n", output)
+    scalable = args[2] in ("sve", "sve2", "sme")
+    suffix = r" vl=([1-9][0-9]{1,2})" if scalable else ""
+    match = re.fullmatch(re.escape(prefix) + r"([1-9][0-9]{0,17})" + suffix + r"\n", output)
     if not match or int(match[1]) > timeout * 1e9:
         return None, "malformed_output"
+    if scalable:
+        vl = int(match[2])
+        if vl % 16 or vl > 256:
+            return None, "malformed_output"
+        if lengths is not None:
+            if lengths and lengths[0] != vl:
+                return None, "vector_length_changed"
+            lengths.append(vl)
     return int(match[1]), None
 
 
@@ -120,6 +139,9 @@ def _case(
     arch = evidence.architecture or ""
     unit, units = {
         "real": ("elements/s", size),
+        "fixed": ("elements/s", size),
+        "matrix": ("FLOP/s", 2 * size**3),
+        "transition": ("calls/s", size),
         "complex": ("complex/s", size // 2),
         "memory": ("bytes/s", 8 * size),
     }[workload]
@@ -128,14 +150,36 @@ def _case(
         reason = gate(evidence, requirements(arch, variant))
         if reason:
             return replace(row, reason=reason)
-    args = [arch, workload[0], variant, str(size), str(passes), str(warmups)]
+    if variant in ("fcma", "sve", "sve2", "sme"):
+        required = {
+            "fcma": ("neon", "fp", "fcma"),
+            "sve": ("fp", "sve"),
+            "sve2": ("fp", "sve", "sve2"),
+            "sme": ("sme",) if workload == "transition" else ("fp", "sme"),
+        }[variant]
+        reason = gate(evidence, required)
+        if reason:
+            return replace(row, reason=reason)
+        if variant == "sme" and workload == "matrix" and not (evidence.hwcap2 or 0) & (1 << 29):
+            return replace(
+                row, reason="missing_evidence" if evidence.hwcap2 is None else "unsupported"
+            )
+    lengths: list[int] = []
+    args = [
+        arch,
+        "g" if workload == "matrix" else workload[0],
+        variant,
+        str(size),
+        str(passes),
+        str(warmups),
+    ]
     samples: list[int] = []
     failure: str | None = None
 
     def action() -> None:
         nonlocal failure
         if failure is None:
-            elapsed, failure = _trial(helper, args, timeout)
+            elapsed, failure = _trial(helper, args, timeout, lengths)
             if elapsed is not None:
                 samples.append(elapsed)
 
@@ -150,7 +194,13 @@ def _case(
     )
     after = _context(backend)
     if failure or len(samples) != repetitions:
-        skip = failure in ("tool_missing", "numpy_missing", "child_rejected")
+        skip = failure in (
+            "tool_missing",
+            "numpy_missing",
+            "openblas_unavailable",
+            "uncompiled",
+            "child_rejected",
+        )
         return replace(
             row,
             status="unavailable" if skip else "failed",
@@ -164,7 +214,11 @@ def _case(
     return replace(
         row,
         status="available",
-        parity=True,
+        parity=None if workload == "transition" else True,
+        vector_bytes=lengths[0] if lengths else None,
+        median_ns_per_call=statistics.median(samples) / (size * passes)
+        if workload == "transition"
+        else None,
         elapsed_ns=tuple(samples),
         median_per_second=statistics.median(rates),
         relative_stddev=statistics.stdev(rates) / statistics.mean(rates),
@@ -184,6 +238,9 @@ def benchmark(
     warmups: int = 3,
     repetitions: int = 5,
     numpy: bool = False,
+    extended: bool = False,
+    openblas: bool = False,
+    matrix_size: int = 64,
     timeout: float = 10,
 ) -> CpuBenchmark:
     """! @brief Compare checked FP32 arithmetic and copy throughput.
@@ -193,6 +250,9 @@ def benchmark(
     @param passes Timed passes in each isolated trial.
     @param warmups Untimed passes in each child.
     @param repetitions Number of independent measured trials.
+    @param extended Include Q15, matrix and optional AArch64 implementations.
+    @param openblas Add an isolated OpenBLAS matrix comparison.
+    @param matrix_size Square matrix order, 8..256 in steps of eight.
     @param numpy Include optional isolated NumPy comparisons.
     @param timeout Deadline per subprocess in seconds.
     @return Per-case parity, rates, variation and observation context.
@@ -205,15 +265,17 @@ def benchmark(
             type(value) is not int or not low <= value <= high
             for value, low, high in (
                 (size, 8, 8388608),
+                (matrix_size, 8, 256),
                 (passes, 1, 256),
                 (warmups, 1, 16),
                 (repetitions, 2, 30),
             )
         )
         or size % 8
+        or matrix_size % 8
     ):
         raise ValueError(
-            "Expected size 8..8388608 divisible by 8, passes 1..256, warmups 1..16 and repetitions 2..30"
+            "Expected matrix size 8..256 and size 8..8388608 divisible by 8, passes 1..256, warmups 1..16 and repetitions 2..30"
         )
     if not math.isfinite(timeout) or not 0 < timeout <= 60:
         raise ValueError("Benchmark timeout must be positive and at most 60 seconds")
@@ -234,20 +296,35 @@ def benchmark(
     vector = "avx2" if arch == "x86_64" else "neon"
     backend = LinuxPerformanceBackend()
     rows = []
-    for workload, variants in (
-        ("real", ["scalar", "auto", vector, "fma"]),
-        ("complex", ["scalar", "auto", vector]),
-        ("memory", ["scalar", "auto"]),
-    ):
+    arm = extended and arch == "aarch64"
+    extra = ["numpy"] if numpy else []
+    cases = [
+        ("real", ["scalar", "auto", vector, "fma"] + (["sve"] if arm else []) + extra, size),
+        ("complex", ["scalar", "auto", vector] + (["fcma"] if arm else []) + extra, size),
+        ("memory", ["scalar", "auto"] + extra, size),
+    ]
+    if extended:
+        cases.append(("fixed", ["scalar", "auto"] + (["sve2"] if arm else []), size))
+    if extended or openblas:
+        cases.append(
+            (
+                "matrix",
+                ["scalar", "auto"] + (["sme"] if arm else []) + (["openblas"] if openblas else []),
+                matrix_size,
+            )
+        )
+    if arm:
+        cases.append(("transition", ["scalar", "sme"], 1024))
+    for workload, variants, count in cases:
         baseline = None
-        for variant in variants + (["numpy"] if numpy else []):
+        for variant in variants:
             row = _case(
                 backend,
                 evidence,
                 helper,
                 workload,
                 variant,
-                size,
+                count,
                 passes,
                 warmups,
                 repetitions,
@@ -255,7 +332,7 @@ def benchmark(
             )
             if variant == "scalar":
                 baseline = row.median_per_second
-            if baseline and row.median_per_second:
+            if workload != "transition" and baseline and row.median_per_second:
                 row = replace(row, speedup_vs_scalar=row.median_per_second / baseline)
             rows.append(row)
     states = {row.status for row in rows}
@@ -268,5 +345,14 @@ def benchmark(
     elif "unavailable" in states:
         status, reason = "partial", "incomplete_comparison"
     return CpuBenchmark(
-        status, reason, evidence, helper, size, passes, warmups, repetitions, tuple(rows)
+        status,
+        reason,
+        evidence,
+        helper,
+        size,
+        passes,
+        warmups,
+        repetitions,
+        tuple(rows),
+        matrix_size=matrix_size if extended or openblas else None,
     )

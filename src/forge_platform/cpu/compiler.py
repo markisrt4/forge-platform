@@ -95,6 +95,46 @@ __m256i forge_simd(__m256i a, __m256i b) { return _mm256_add_epi32(a, b); }
 _XFMA = """#include <immintrin.h>
 __m256 forge_simd(__m256 a, __m256 b, __m256 c) { return _mm256_fmadd_ps(a, b, c); }
 """
+_EXTENDED = (
+    (
+        "fcma",
+        ("-march=armv8.3-a",),
+        """#include <arm_neon.h>
+float32x4_t forge_simd(float32x4_t a, float32x4_t b, float32x4_t c) {
+    return vcmlaq_rot90_f32(vcmlaq_f32(c,a,b),a,b);
+}
+""",
+        r"fcmla\s+v\d+\.4s",
+    ),
+    (
+        "sve",
+        ("-march=armv8-a+sve",),
+        """#include <arm_sve.h>
+svfloat32_t forge_simd(svfloat32_t a, svfloat32_t b) {
+    return svadd_f32_x(svptrue_b32(),a,b);
+}
+""",
+        r"fadd\s+z\d+\.s",
+    ),
+    (
+        "sve2",
+        ("-march=armv8-a+sve2",),
+        """#include <arm_sve.h>
+svint16_t forge_simd(svint16_t a, svint16_t b) { return svqrdmulh_s16(a,b); }
+""",
+        r"sqrdmulh\s+z\d+\.h",
+    ),
+    (
+        "sme",
+        ("-march=armv9-a+sme",),
+        """#include <arm_sme.h>
+void forge_simd(svbool_t p, svfloat32_t a, svfloat32_t b) __arm_streaming __arm_inout("za") {
+    svmopa_za32_f32_m(0,p,p,a,b);
+}
+""",
+        r"fmopa\s+za0\.s",
+    ),
+)
 _CASES = {
     "aarch64": (
         ("neon", ("-march=armv8-a",), _NEON, r"add\s+v\d+\.4s"),
@@ -114,6 +154,10 @@ _CASES = {
     ),
 }
 _ISA = (
+    "__ARM_FEATURE_COMPLEX",
+    "__ARM_FEATURE_SVE",
+    "__ARM_FEATURE_SVE2",
+    "__ARM_FEATURE_SME",
     "__ARM_NEON",
     "__ARM_NEON__",
     "__ARM_FEATURE_FMA",
@@ -228,8 +272,9 @@ def _compile(
     )
 
 
-def compiler(cc: str = "cc", *, timeout: float = 10) -> CompilerReport:
+def compiler(cc: str = "cc", *, extended: bool = False, timeout: float = 10) -> CompilerReport:
     """! @brief Inspect one trusted GCC or Clang driver without executing its output.
+    @param extended Include isolated AArch64 ACLE diagnostics.
     @param cc Executable name or path, including a cross-compiler driver.
     @param timeout Per-invocation deadline in seconds.
     @return Compiler target, ABI, isolated flags and generated-code evidence.
@@ -285,7 +330,7 @@ def compiler(cc: str = "cc", *, timeout: float = 10) -> CompilerReport:
     with TemporaryDirectory(prefix="forge-cc-") as directory:
         tests = tuple(
             _compile(cc, family, Path(directory) / "probe.c", timeout, *case)
-            for case in _CASES[arch]
+            for case in (*_CASES[arch], *(_EXTENDED if extended and arch == "aarch64" else ()))
         )
         loops = tuple(
             _vectorize(cc, family, Path(directory) / f"{precision}.c", timeout, precision)

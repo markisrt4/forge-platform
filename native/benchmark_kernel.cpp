@@ -73,3 +73,29 @@ void KERNEL(char op, int n, const float *__restrict a, const float *__restrict b
     }
 #endif
 }
+
+#if !defined(SIMD) && !defined(FUSED)
+#include <stdint.h>
+//! @brief Signed Q15 with rounding toward positive infinity at ties.
+void FIXED(int n, const int16_t *__restrict a, const int16_t *__restrict b,
+            int16_t *__restrict out) {
+    for (int i=0; i<n; ++i) {
+        int value = (a[i]*b[i]+16384)>>15;
+        out[i] = value > 32767 ? 32767 : value;
+    }
+}
+
+//! @brief Dense row-major C = transpose(A) * B.
+void MATRIX(int n, const float *__restrict a, const float *__restrict b,
+            float *__restrict out) {
+    for (int i=0; i<n; ++i) {
+        for (int j=0; j<n; ++j) out[i*n+j] = 0;
+        for (int k=0; k<n; ++k)
+            for (int j=0; j<n; ++j)
+                out[i*n+j] += a[k*n+i]*b[k*n+j];
+    }
+}
+#ifdef SCALAR
+void empty_call(int, const void *, const void *, void *) {}
+#endif
+#endif

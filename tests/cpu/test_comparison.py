@@ -141,13 +141,65 @@ def test_cli(capsys: pytest.CaptureFixture[str]) -> None:
     report = cpu.CpuBenchmark("unavailable", "no_measurements", ARM, "helper", 16, 2, 1, 3, ())
     with (
         patch.object(
-            sys, "argv", ["forge-platform", "cpu", "benchmark", "--json", "--numpy", "--size", "16"]
+            sys,
+            "argv",
+            [
+                "forge-platform",
+                "cpu",
+                "benchmark",
+                "--json",
+                "--numpy",
+                "--size",
+                "16",
+                "--openblas",
+                "--extended",
+                "--matrix-size",
+                "24",
+            ],
         ),
         patch.object(cpu, "benchmark", return_value=report) as run,
     ):
         assert cli.main() == 3
+        assert run.call_args.kwargs["openblas"] and run.call_args.kwargs["extended"]
+        assert run.call_args.kwargs["matrix_size"] == 24
         assert run.call_args.kwargs["numpy"] and run.call_args.kwargs["size"] == 16
     assert (
         capsys.readouterr().out
         == json.dumps({"command": "benchmark", **asdict(report)}, sort_keys=True) + "\n"
     )
+
+
+def test_extended_comparison() -> None:
+    evidence = replace(
+        ARM,
+        hwcap2=1 << 23,
+        features=(
+            *(ARM.features or ()),
+            cpu.ExecutionFeature("sme", True, "AT_HWCAP2", executable=True),
+        ),
+    )
+
+    def child(
+        command: str, args: list[str], timeout: float, *, json_output: bool
+    ) -> tuple[ProbeResult, str]:
+        suffix = ""
+        if args[2] == "sme":
+            assert args[1] == "t"
+            suffix = " vl=32"
+        assert args[2] not in ("sve", "sve2", "fcma")
+        return {"status": "available"}, f"forge-bench-v1 {' '.join(args)} pass 1024{suffix}\n"
+
+    with (
+        patch("forge_platform.cpu.comparison.verify", return_value=evidence),
+        patch("forge_platform.cpu.comparison._context", return_value=CONTEXT),
+        patch("forge_platform.performance.benchmark", side_effect=measure),
+        patch(RUN, side_effect=child),
+    ):
+        result = cpu.benchmark(extended=True, openblas=True, passes=1, repetitions=2, matrix_size=8)
+    cases = {(r.workload, r.variant): r for r in result.results}
+    assert cases["matrix", "sme"].reason == "unsupported"
+    assert cases["matrix", "openblas"].median_per_second == 1e9
+    assert cases["fixed", "auto"].speedup_vs_scalar == 1
+    transition = cases["transition", "sme"]
+    assert transition.vector_bytes == 32 and transition.median_ns_per_call == 1
+    assert transition.parity is None and transition.speedup_vs_scalar is None

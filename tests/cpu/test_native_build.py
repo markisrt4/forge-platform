@@ -67,6 +67,8 @@ def test_benchmark_objects(target: str, optional: str) -> None:
         text=True,
         check=True,
     ).stdout
+    for name in ("fcma", "sve", "sve2", "sme"):
+        assert (f"-c {name}.S" in plan) == target.startswith("aarch64")
     scalar = next(line for line in plan.splitlines() if "-DKERNEL=scalar" in line)
     assert "-fno-tree-vectorize" in scalar and "-ffp-contract=off" in scalar
     assert optional in plan and "-ffast-math" not in plan and "-march=native" not in plan

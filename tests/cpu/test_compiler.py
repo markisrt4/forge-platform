@@ -36,7 +36,14 @@ def test_target(arch: str, first: str, second: str, flags: tuple[str, ...]) -> N
     macros = CLANG + ABI + f"#define __{arch}__ 1\n#define __ARM_PCS_VFP 1\n"
     extra = {
         "arm": ["vadd.f16 q0, q1, q2", "vsdot.s8 q0, q1, q2"],
-        "aarch64": ["fadd v0.8h, v1.8h, v2.8h", "sdot v2.4s, v1.16b, v0.16b"],
+        "aarch64": [
+            "fadd v0.8h, v1.8h, v2.8h",
+            "sdot v2.4s, v1.16b, v0.16b",
+            "fcmla v1.4s, v0.4s, v2.4s, #90",
+            "fadd z0.s, z0.s, z1.s",
+            "sqrdmulh z0.h, z0.h, z1.h",
+            "fmopa za0.s, p0/m, p1/m, z0.s, z1.s",
+        ],
     }
     expected_instructions = [first, second, *extra.get(arch, [])]
     instructions = iter(expected_instructions)
@@ -67,7 +74,7 @@ def test_target(arch: str, first: str, second: str, flags: tuple[str, ...]) -> N
         return OK, "remark: vectorized loop (vectorization width: 4)\n" + asm(next(instructions))
 
     with patch(RUN, side_effect=driver):
-        report = cpu.compiler("cross-cc", timeout=4)
+        report = cpu.compiler("cross-cc", timeout=4, extended=True)
     assert report.status == "available" and report.family == "clang" and report.version == "18.0"
     assert (
         report.architecture == arch and report.pointer_bits == 32 and report.data_model == "ILP32"
