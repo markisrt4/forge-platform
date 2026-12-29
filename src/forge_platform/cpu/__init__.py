@@ -5,7 +5,7 @@ from ._x86 import Registers
 from .abi import ProcessABI, process_abi
 from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
-from .compiler import Compilation, CompilerReport, compiler
+from .compiler import Compilation, CompilerReport, Vectorization, compiler
 from .instructions import InstructionReport, InstructionResult, probe
 from .inventory import (
     CpuIdentity,
@@ -43,6 +43,7 @@ __all__ = [
     "ProcessABI",
     "Registers",
     "ThreadPool",
+    "Vectorization",
     "Verification",
     "VerificationStatus",
     "capabilities",

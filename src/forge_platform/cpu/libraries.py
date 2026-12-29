@@ -37,6 +37,7 @@ class LibraryReport:
     libraries: tuple[Library, ...]
     thread_environment: dict[str, str]
     scope: str = "isolated_interpreter"
+    absent_packages: tuple[str, ...] = ()
 
 
 def _inspect(name: str, timeout: float) -> Library:
@@ -83,6 +84,9 @@ def libraries(*, timeout: float = 10) -> LibraryReport:
         status, reason = "unavailable", "no_packages"
     elif not any(item.evidence for item in results):
         status, reason = "failed", "inspection_failed"
-    elif any(item.reason for item in results):
+    elif any(item.feature.detected is None for item in results):
         status, reason = "partial", "incomplete_evidence"
-    return LibraryReport(status, reason, sys.executable, results, environment)
+    absent = tuple(item.feature.name for item in results if item.reason == "not_installed")
+    return LibraryReport(
+        status, reason, sys.executable, results, environment, absent_packages=absent
+    )

@@ -265,6 +265,8 @@ forge-platform cpu compiler --cc aarch64-linux-gnu-gcc --json
 from forge_platform import cpu
 
 report = cpu.compiler("gcc", timeout=10)
+for loop in report.auto_vectorization:
+    print(loop.precision, loop.vectorized, loop.instruction, loop.remark)
 for case in report.tests:
     print(case.feature.name, case.feature.compilable, case.instruction, case.vectorization)
 ```
@@ -274,6 +276,7 @@ with an appropriate sysroot for another target. The v1 report includes
 `compiler`, `family`, `version`, `target` from -dumpmachine,
 `architecture`, `pointer_bits`, `byte_order`, `data_model`, ARM32
 `float_abi`, `predefined_isa` and `tests`. Scope is `compiler_target`.
+Compiler version strings omit surrounding quotes and whitespace.
 Preprocessor macros describe the default translation environment. Clang
 is recognized before its GCC compatibility macros. ARM base PCS identifies
 the calling convention and does not rule out hardware arithmetic.
@@ -290,6 +293,12 @@ linked or executed. The driver and its headers must be installed separately.
 | AArch64 | NEON with -march=armv8-a | -march=armv8-a |
 | x86-64 | AVX2 with -mavx2 | -mavx -mfma |
 
+ARM32 and AArch64 also have independent `fp16` and `dotprod` rows. The
+first uses -march=armv8.2-a+fp16 to compile a vector half-precision add.
+The second uses -march=armv8.2-a+dotprod for signed integer dot product.
+ARM32 also specifies -mfpu=neon-fp-armv8 on those rows. Neither extension
+is required by the portable baseline.
+
 Flags apply only to the individual fixture. A rejected flag or source sets
 `compilable` false for that exact invocation. Missing headers can cause a
 source rejection. Transport errors leave the result unknown. A recognized
@@ -297,6 +306,16 @@ vector mnemonic in forge_simd is independent of a GCC or Clang positive
 vectorization remark for a separate unsigned addition loop. Missing
 remarks or unfamiliar assembler syntax leave those fields null. Neither
 the host ISA nor processor execution safety follows from cross-compilation.
+
+The additive v1 `auto_vectorization` array reports `fp32` and `fp64` in
+separate translation units without per-ISA overrides. Each contains a
+single elementwise addition loop at -O3 with fast math disabled. Fields
+are `precision`, `compiled`, `vectorized`, `instruction`, `remark` and
+`reason`. A positive loop remark or recognized packed addition sets
+`vectorized` true. Scalar code alone leaves it null. This is common for
+strict ARM32 builds. A missing confirmation yields a partial report and
+does not invalidate other results. The original per-intrinsic
+`vectorization` field remains the unsigned loop remark.
 
 ## Numerical library evidence
 
@@ -315,7 +334,10 @@ Scope is `isolated_interpreter`. The v1 response records `interpreter`,
 `thread_environment` and `libraries` in NumPy, SciPy, pyFFTW order.
 Each optional package imports in a separate child using the current
 Python executable. A top-level package missing from that interpreter
-sets `feature.detected` false. Broken imports, invalid worker JSON and
+sets `feature.detected` false and appears in `absent_packages`. Missing
+optional packages alone do not downgrade successful observations. If
+all are absent, status is unavailable. Failed inspections alongside
+successful imports yield partial. Broken imports, invalid worker JSON and
 timeouts leave detection unknown. Sibling results survive. Only inspect
 trusted Python environments. A subprocess limits failure propagation
 but still runs package initialization code.
@@ -327,15 +349,28 @@ best-effort and varies with library versions and OS permissions.
   `lapack_build` come from package build metadata. `blas_provider`
   identifies the SciPy double GEMM wrapper when available.
 - `baseline`, `dispatch` and `cpu_features` reflect NumPy's own
-  declarations. `selected` reports current add and multiply dispatch
-  targets by signature when NumPy exposes opt_func_info.
+  declarations. The worker explicitly imports `numpy.lib.introspect`.
+  `selected` maps each reported function/signature to its current target
+  from opt_func_info. An empty result differs from unavailable data (null).
 - `fft_module` describes a visible FFT implementation or entry point.
-  `fft_workers` reports the SciPy or pyFFTW worker setting. Custom backends in
-  the calling process may differ.
+  Its legacy meaning is unchanged. `fft_frontend` names the API package,
+  `fft_backend` identifies an available implementation and
+  `fft_backend_source` names the supporting module. For example, SciPy
+  may expose scipy.fft._basic while scipy.fft._pocketfft supplies PocketFFT.
+  The worker checks the package-specific provider, without attributing
+  a NumPy dependency to SciPy. `fft_workers` reports the SciPy or pyFFTW
+  setting. Actual dispatch in the caller remains unknown.
 - `loaded` contains relevant shared object names observed in child
   procfs maps. Dependencies can load additional libraries. `pools`
   contains threadpoolctl observations when installed, including backend,
   API, version, architecture, threading layer and configured thread count.
+  Pool `source` identifies threadpoolctl or openblas_getters. When no
+  OpenBLAS pool is reported, the child checks executable OpenBLAS mappings
+  in its own procfs maps. It requires RTLD_NOLOAD and uses only the
+  configuration and thread-count getters, including known symbol suffixes.
+  Fallback records include `library` (basename) and nullable `configuration`.
+  No library search or thread setters are used. Restricted maps, missing
+  getter symbols or unsupported loader flags can leave fields unavailable.
   Environment settings are requests and may differ from pool settings.
   An empty observed list and unavailable metadata (null) are distinct.
 

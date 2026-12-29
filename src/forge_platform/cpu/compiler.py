@@ -32,6 +32,21 @@ class Compilation:
 
 
 @dataclass(frozen=True)
+class Vectorization:
+    """! @brief One baseline floating-point addition loop in its own translation unit.
+    @details Only a positive compiler diagnostic or packed addition confirms
+    vectorization. Absence of either kind of evidence is inconclusive.
+    """
+
+    precision: str
+    compiled: bool | None
+    vectorized: bool | None
+    instruction: str | None
+    remark: str | None
+    reason: str | None
+
+
+@dataclass(frozen=True)
 class CompilerReport:
     """! @brief Target evidence scoped to the requested C compiler."""
 
@@ -49,20 +64,30 @@ class CompilerReport:
     byte_order: str | None = None
     data_model: str | None = None
     scope: str = "compiler_target"
+    auto_vectorization: tuple[Vectorization, ...] = ()
 
 
 # Each intrinsic takes runtime arguments. The loop has its own diagnostic,
 # so hand-written intrinsics cannot be mistaken for auto-vectorization.
-_LOOP = """
-void forge_loop(unsigned *restrict d, const unsigned *restrict a, const unsigned *restrict b) {
+def _loop(scalar: str) -> str:
+    return f"""
+void forge_loop({scalar} *restrict d, const {scalar} *restrict a, const {scalar} *restrict b) {{
     for (unsigned i = 0; i < 256; ++i) d[i] = a[i] + b[i];
-}
+}}
 """
+
+
 _NEON = """#include <arm_neon.h>
 uint32x4_t forge_simd(uint32x4_t a, uint32x4_t b) { return vaddq_u32(a, b); }
 """
 _FMA = """#include <arm_neon.h>
 float32x4_t forge_simd(float32x4_t a, float32x4_t b, float32x4_t c) { return vfmaq_f32(c, a, b); }
+"""
+_FP16 = """#include <arm_neon.h>
+float16x8_t forge_simd(float16x8_t a, float16x8_t b) { return vaddq_f16(a, b); }
+"""
+_DOT = """#include <arm_neon.h>
+int32x4_t forge_simd(int32x4_t c, int8x16_t a, int8x16_t b) { return vdotq_s32(c, a, b); }
 """
 _AVX2 = """#include <immintrin.h>
 __m256i forge_simd(__m256i a, __m256i b) { return _mm256_add_epi32(a, b); }
@@ -74,10 +99,14 @@ _CASES = {
     "aarch64": (
         ("neon", ("-march=armv8-a",), _NEON, r"add\s+v\d+\.4s"),
         ("fma", ("-march=armv8-a",), _FMA, r"fmla\s+v\d+\.4s"),
+        ("fp16", ("-march=armv8.2-a+fp16",), _FP16, r"fadd\s+v\d+\.8h"),
+        ("dotprod", ("-march=armv8.2-a+dotprod",), _DOT, r"sdot\s+v\d+\.4s"),
     ),
     "arm": (
         ("neon", ("-mfpu=neon",), _NEON, r"vadd\.i32\s+q\d+"),
         ("fma", ("-mfpu=neon-vfpv4",), _FMA, r"vfma\.f32\s+q\d+"),
+        ("fp16", ("-march=armv8.2-a+fp16", "-mfpu=neon-fp-armv8"), _FP16, r"vadd\.f16\s+q\d+"),
+        ("dotprod", ("-march=armv8.2-a+dotprod", "-mfpu=neon-fp-armv8"), _DOT, r"vsdot\.s8\s+q\d+"),
     ),
     "x86_64": (
         ("avx2", ("-mavx2",), _AVX2, r"vpaddd\s+[^\n]*%ymm\d+"),
@@ -110,6 +139,44 @@ def _invoke(cc: str, args: list[str], timeout: float) -> tuple[str | None, str]:
     return result.get("reason", "execution_error"), ""
 
 
+_BASE = ("-std=c11", "-O3", "-fno-fast-math", "-Werror")
+_PACKED_ADD = {
+    "fp32": r"(?:v?addps|fadd[ \t]+v\d+\.[24]s|vadd\.f32[ \t]+[dq]\d+)",
+    "fp64": r"(?:v?addpd|fadd[ \t]+v\d+\.2d)",
+}
+
+
+def _diagnostic(family: str) -> str:
+    return "-Rpass=loop-vectorize" if family == "clang" else "-fopt-info-vec-optimized"
+
+
+def _remark(output: str) -> str | None:
+    found = re.search(r"(?:optimized: loop vectorized|remark: vectorized loop)[^\n]*", output)
+    return found[0][:180] if found else None
+
+
+def _vectorize(cc: str, family: str, source: Path, timeout: float, precision: str) -> Vectorization:
+    """! @brief Compile a single strict floating-point loop without ISA overrides."""
+    scalar = "float" if precision == "fp32" else "double"
+    source.write_text(_loop(scalar), encoding="utf-8")
+    error, output = _invoke(
+        cc, [*_BASE, _diagnostic(family), "-S", str(source), "-o", "-"], timeout
+    )
+    if error:
+        return Vectorization(
+            precision, False if error == "rejected" else None, None, None, None, error
+        )
+    body = re.search(r"(?ms)^_?forge_loop:.*?(?=^[ \t]*\.size\s+_?forge_loop\b|\Z)", output)
+    if body is None:
+        return Vectorization(precision, None, None, None, None, "malformed_output")
+    match = re.search(r"(?im)^[ \t]*(" + _PACKED_ADD[precision] + r")\b", body[0])
+    instruction = match[1].split()[0].lower() if match else None
+    remark = _remark(output)
+    if instruction or remark:
+        return Vectorization(precision, True, True, instruction, remark, None)
+    return Vectorization(precision, True, None, None, None, "vectorization_unconfirmed")
+
+
 def _compile(
     cc: str,
     family: str,
@@ -120,14 +187,14 @@ def _compile(
     code: str,
     pattern: str,
 ) -> Compilation:
-    args = ["-std=c11", "-O3", "-fno-fast-math", "-Werror", *flags]
+    args = [*_BASE, *flags]
     error, _ = _invoke(cc, [*args, "-x", "c", "-fsyntax-only", os.devnull], timeout)
     accepted = None if error and error != "rejected" else error is None
     instruction = remark = None
     compiled = None
     if error is None:
-        source.write_text(code + _LOOP, encoding="utf-8")
-        diagnostic = "-Rpass=loop-vectorize" if family == "clang" else "-fopt-info-vec-optimized"
+        source.write_text(code + _loop("unsigned"), encoding="utf-8")
+        diagnostic = _diagnostic(family)
         error, output = _invoke(cc, [*args, diagnostic, "-S", str(source), "-o", "-"], timeout)
         if error is None:
             # Restrict mnemonic evidence to the intrinsic function, away from the loop.
@@ -144,11 +211,7 @@ def _compile(
                     instruction = match[1].split()[0].lower()
                 else:
                     error = "instruction_unconfirmed"
-                found = re.search(
-                    r"(?:optimized: loop vectorized|remark: vectorized loop)[^\n]*", output
-                )
-                if found:
-                    remark = found[0][:180]
+                remark = _remark(output)
         elif error == "rejected":
             compiled = False
             error = "fixture_rejected"
@@ -181,9 +244,8 @@ def compiler(cc: str = "cc", *, timeout: float = 10) -> CompilerReport:
     if not macros:
         return CompilerReport("failed", "malformed_output", cc)
     family = "clang" if "__clang__" in macros else "gcc" if "__GNUC__" in macros else None
-    version = (macros.get("__clang_version__") or macros.get("__VERSION__") or "").strip(
-        '"'
-    ) or None
+    raw_version = macros.get("__clang_version__") or macros.get("__VERSION__") or ""
+    version = raw_version.strip().strip('"').strip() or None
     error, triple = _invoke(cc, ["-dumpmachine"], timeout)
     target = triple.strip() if not error and re.fullmatch(r"[\w.+-]+", triple.strip()) else None
     arch = next((name for name in _CASES if f"__{name}__" in macros), None)
@@ -225,10 +287,20 @@ def compiler(cc: str = "cc", *, timeout: float = 10) -> CompilerReport:
             _compile(cc, family, Path(directory) / "probe.c", timeout, *case)
             for case in _CASES[arch]
         )
+        loops = tuple(
+            _vectorize(cc, family, Path(directory) / f"{precision}.c", timeout, precision)
+            for precision in ("fp32", "fp64")
+        )
     status: VerificationStatus = "available"
-    if not target or not bits or not version or any(t.reason for t in tests):
+    if (
+        not target
+        or not bits
+        or not version
+        or any(t.reason for t in tests)
+        or any(v.reason for v in loops)
+    ):
         status = "partial"
-    if all(t.feature.compilable is None for t in tests):
+    if all(t.feature.compilable is None for t in tests) and all(v.compiled is None for v in loops):
         status = "failed"
     return CompilerReport(
         status,
@@ -242,6 +314,7 @@ def compiler(cc: str = "cc", *, timeout: float = 10) -> CompilerReport:
         float_abi,
         baseline,
         tests,
+        auto_vectorization=loops,
         byte_order=order,
         data_model=model,
     )
