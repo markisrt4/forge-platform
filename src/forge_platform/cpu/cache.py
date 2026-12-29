@@ -49,7 +49,10 @@ def _sharing(path: Path, cpu: int) -> tuple[int, ...] | None:
 
 
 def discover_cache(sys: Path = Path("/sys")) -> CacheHierarchy:
-    """! @brief Collapse repeated observations only with kernel identity or sharing evidence."""
+    """! @brief Collapse repeated observations only with kernel identity or sharing evidence.
+    @param sys Sysfs root directory.
+    @return Consolidated cache hierarchy with unavailable observations represented by None.
+    """
     root = sys / "devices/system/cpu"
     try:
         paths = sorted(root.glob("cpu[0-9]*/cache/index[0-9]*"))

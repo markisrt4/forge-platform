@@ -18,7 +18,10 @@ class Registers:
 
 
 def parse_registers(output: str) -> Registers | None:
-    """! @brief Reject malformed frames and inconsistent XGETBV availability."""
+    """! @brief Reject malformed frames and inconsistent XGETBV availability.
+    @param output Complete native helper output frame.
+    @return Parsed registers, or None for malformed or inconsistent output.
+    """
     if not re.fullmatch(r"forge-x86-64-v1(?: [0-9a-f]{8}){6} (?:-|[0-9a-f]{16})\n", output):
         return None
     _, *fields, state = output.split()
@@ -62,13 +65,21 @@ _BITS = {
 
 
 def advertised(registers: Registers, name: str) -> bool:
-    """! @brief Read a single CPUID advertisement independently of OS support."""
+    """! @brief Read a single CPUID advertisement independently of OS support.
+    @param registers Observed CPUID and optional XCR0 registers.
+    @param name Recognized CPU feature name.
+    @return Whether the corresponding CPUID feature bit is set.
+    """
     field, bit = _BITS[name]
     return bool(getattr(registers, field) & (1 << bit))
 
 
 def executable(registers: Registers, name: str) -> bool:
-    """! @brief Require XMM/YMM and, for AVX-512, opmask and both ZMM state components."""
+    """! @brief Require XMM/YMM and, for AVX-512, opmask and both ZMM state components.
+    @param registers Observed CPUID and optional XCR0 registers.
+    @param name Recognized CPU feature name.
+    @return Whether the required hardware and OS state conditions are met.
+    """
     if not advertised(registers, name) or not advertised(registers, "sse"):
         return False
     if name.startswith(("sse", "ssse")):

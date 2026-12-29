@@ -51,7 +51,10 @@ def topology(sys: Path) -> CpuTopology:
 
 
 def observer_affinity(proc: Path = Path("/proc")) -> tuple[int, ...] | None:
-    """! @brief Read the observer's allowed CPUs with procfs fallback."""
+    """! @brief Read the observer's allowed CPUs with procfs fallback.
+    @param proc Procfs root directory used for affinity fallback.
+    @return Allowed logical CPU identifiers, or None if unavailable.
+    """
     try:
         affinity = tuple(sorted(os.sched_getaffinity(0))) or None
     except (OSError, AttributeError):

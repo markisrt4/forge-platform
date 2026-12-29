@@ -102,7 +102,11 @@ def _identity(row: dict[str, str]) -> CpuIdentity:
 
 
 def detect(proc: Path = Path("/proc"), *, machine: str | None = None) -> CpuInventory:
-    """! @brief Read machine and processor metadata without inferring ISA support."""
+    """! @brief Read machine and processor metadata without inferring ISA support.
+    @param proc Procfs root directory.
+    @param machine Optional machine architecture override.
+    @return CPU inventory containing architecture, processor identities and process ABI.
+    """
     rows = [
         _identity(row)
         for row in _records(proc)
@@ -117,7 +121,11 @@ def detect(proc: Path = Path("/proc"), *, machine: str | None = None) -> CpuInve
 
 
 def discover_topology(sys: Path = Path("/sys"), proc: Path = Path("/proc")) -> CpuLayout:
-    """! @brief Extend lightweight layout discovery with hardware limits in kHz."""
+    """! @brief Extend lightweight layout discovery with hardware limits in kHz.
+    @param sys Sysfs root directory.
+    @param proc Procfs root directory used for affinity fallback.
+    @return CPU topology, observer affinity and hardware frequency limits.
+    """
     layout = topology(sys)
     root = sys / "devices/system/cpu/cpufreq"
     limits = tuple(
