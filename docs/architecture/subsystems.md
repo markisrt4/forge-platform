@@ -36,3 +36,12 @@ provisioned native executable through the bounded diagnostic runner. The
 Python boundary validates the evidence and optionally observes the child
 through the existing performance backend. Neither snapshots nor selection
 launch the native workload.
+
+## CPU discovery and performance
+
+[CPU discovery](../cpu/README.md) owns identity, layout, cache and ISA
+contracts. CPU and performance share internal kernel readers. Performance
+imports the CPU layout records and calls only lightweight topology and
+affinity discovery. Its schema v1 and resource-bound calculations stay
+independent of extended inventory. CPU discovery has no performance
+imports. Consumers own workload selection, dispatch and CI allocation.

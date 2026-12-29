@@ -3,51 +3,9 @@
 import math
 from pathlib import Path
 
-from .counters import _read, cpu_list, number
-from .models import CpuCore, CpuTopology, FrequencyPolicy, LoadAverage, Pressure
-
-
-def topology(sys: Path) -> CpuTopology:
-    """! @brief Discover CPU topology and frequency policies.
-    @param sys Sysfs root directory.
-    @return Discovered CPU topology.
-    """
-    root = sys / "devices/system/cpu"
-    possible = cpu_list(_read(root / "possible"))
-    present = cpu_list(_read(root / "present"))
-    online = cpu_list(_read(root / "online"))
-    cores = []
-    policies = []
-    for cpu in present or online or possible or ():
-        base = root / f"cpu{cpu}"
-        info = base / "topology"
-        cores.append(
-            CpuCore(
-                cpu,
-                number(info / "physical_package_id"),
-                number(info / "core_id"),
-                number(info / "cluster_id"),
-                number(base / "cpu_capacity"),
-                cpu_list(_read(info / "thread_siblings_list"))
-                or cpu_list(_read(info / "core_cpus_list")),
-            )
-        )
-    try:
-        paths = sorted((root / "cpufreq").glob("policy[0-9]*"))
-    except OSError:
-        paths = []
-    for path in paths:
-        policies.append(
-            FrequencyPolicy(
-                path.name,
-                cpu_list(_read(path / "related_cpus")) or cpu_list(_read(path / "affected_cpus")),
-                number(path / "scaling_cur_freq"),
-                number(path / "scaling_min_freq"),
-                number(path / "scaling_max_freq"),
-                (_read(path / "scaling_governor") or "").strip() or None,
-            )
-        )
-    return CpuTopology(possible, present, online, tuple(cores), tuple(policies))
+from ..cpu.layout import topology as topology
+from .counters import _read
+from .models import LoadAverage, Pressure
 
 
 def load_average(proc: Path) -> LoadAverage | None:

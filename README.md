@@ -25,3 +25,10 @@ See [architecture](docs/architecture/subsystems.md), [migration inventory](docs/
 - [Headless selection and consumer examples](docs/graphics/profiles.md)
 - [Snapshot reuse](docs/graphics/snapshots.md)
 - [Maintainer qualification matrix](docs/graphics/platform-matrix.md)
+
+## CPU discovery
+
+Use `forge-platform cpu detect --json` for processor identity and
+`forge-platform cpu capabilities --json` for advertised ISA evidence.
+The [CPU guide](docs/cpu/README.md) covers topology, shared caches, Python
+APIs and the limits of detection for dispatch and qualification.

@@ -2,9 +2,11 @@
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from pathlib import Path
 
+from . import cpu
 from .environment import plan_environment
 from .graphics import detect_graphics
 from .probes import verify_graphics
@@ -22,6 +24,17 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(prog="forge-platform")
     groups = parser.add_subparsers(dest="group", required=True)
+    cpu_group = groups.add_parser("cpu").add_subparsers(dest="command", required=True)
+    cpu_commands: dict[
+        str, Callable[[], cpu.CpuInventory | cpu.CpuLayout | cpu.CacheHierarchy | cpu.Capabilities]
+    ] = {
+        "detect": cpu.detect,
+        "topology": cpu.discover_topology,
+        "cache": cpu.discover_cache,
+        "capabilities": cpu.capabilities,
+    }
+    for name in cpu_commands:
+        cpu_group.add_parser(name).add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -62,7 +75,13 @@ def main() -> int:
     report: Mapping[str, object]
     exit_code = 0
     try:
-        if args.command in ("profile", "env"):
+        if args.group == "cpu":
+            report = {
+                "schema_version": 1,
+                "command": args.command,
+                **asdict(cpu_commands[args.command]()),
+            }
+        elif args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
             selection = select_profile(
                 evidence,
