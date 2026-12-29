@@ -2,6 +2,7 @@
 //! @brief Baseline-only dispatcher, exact reference and monotonic trial timer.
 #include "extended.h"
 #include <dlfcn.h>
+#include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,36 @@ static int number(const char *value, int limit) {
     return *end || n < 1 || n > limit ? 0 : static_cast<int>(n);
 }
 
+//! @brief Restrict this child to one inherited CPU before any library startup.
+static int requested_cpu = -1;
+
+static bool pinned() {
+    if (requested_cpu < 0) return true;
+    cpu_set_t current;
+    CPU_ZERO(&current);
+    return sched_getaffinity(0, sizeof(current), &current) == 0 &&
+           CPU_COUNT(&current) == 1 && CPU_ISSET(requested_cpu, &current);
+}
+
+static bool pin(const char *value) {
+    char *end;
+    long cpu = strtol(value, &end, 10);
+    if (end == value || *end || cpu < 0 || cpu >= CPU_SETSIZE) return false;
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (sched_getaffinity(0, sizeof(mask), &mask) || !CPU_ISSET(static_cast<size_t>(cpu), &mask)) return false;
+    CPU_ZERO(&mask);
+    CPU_SET(static_cast<size_t>(cpu), &mask);
+    requested_cpu = static_cast<int>(cpu);
+    return sched_setaffinity(0, sizeof(mask), &mask) == 0 && pinned();
+}
+
+//! @brief Force a libc call on every pass, including identical repeated copies.
+static void libc_copy(char, int n, const float *a, const float *, float *out) {
+    static void *(*volatile copy)(void *, const void *, size_t) = &memcpy;
+    copy(out, a, n*sizeof(float));
+}
+
 static int64_t now_ns() {
     timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) return -1;
@@ -69,14 +100,17 @@ extern Matrix gscalar, gauto;
 extern Extended empty_call;
 using Gemm = void(int,int,int,int,int,int,float,const float*,int,const float*,int,float,float*,int);
 
+using ThreadCount = int();
 //! @brief Only the standard 32-bit CBLAS integer interface is supported.
-static Gemm *openblas() {
+//! @param threads Optional read-only getter resolved from the same library handle.
+static Gemm *openblas(ThreadCount *&threads) {
     void *lib = dlopen("libopenblas.so.0", RTLD_NOW|RTLD_LOCAL);
     if (!lib) lib = dlopen("libopenblas.so", RTLD_NOW|RTLD_LOCAL);
     if (!lib) return nullptr;
     auto config = reinterpret_cast<char *(*)()>(dlsym(lib,"openblas_get_config"));
     const char *version = config ? config() : nullptr;
     if (!version || !strstr(version,"OpenBLAS") || strstr(version,"USE64BITINT")) return nullptr;
+    threads = reinterpret_cast<ThreadCount *>(dlsym(lib,"openblas_get_num_threads"));
     return reinterpret_cast<Gemm *>(dlsym(lib,"cblas_sgemm"));
 }
 
@@ -92,7 +126,9 @@ static int advanced(char op, const char *name, int n, int passes, int warmups) {
     fn = resolve(op, name, vl, missing);
     if (missing) return 6;
 #endif
-    Gemm *blas = matrix && !strcmp(name,"openblas") ? openblas() : nullptr;
+    ThreadCount *threads = nullptr;
+    Gemm *blas = matrix && !strcmp(name,"openblas") ? openblas(threads) : nullptr;
+    if (!pinned()) return 7;
     if (transition && base) fn = empty_call;
     if (!fn && !blas && !((fixed || matrix) && (base || automatic_case))) return 3;
     const int count = matrix ? n*n : transition ? 1 : n;
@@ -141,21 +177,29 @@ static int advanced(char op, const char *name, int n, int passes, int warmups) {
     for (int i=0; i<warmups; ++i) run();
     if (!check()) return 5;
     memset(dest,0xff,bytes);
+    if (!pinned()) return 7;
     int64_t start = now_ns();
     for (int i=0; i<passes; ++i) run();
     int64_t end = now_ns();
     if (!check()) return 5;
     free(data);
     if (start < 0 || end <= start) return 4;
+    if (!pinned()) return 7;
     printf("forge-bench-v1 %s %c %s %d %d %d pass %lld",abi,op,name,n,passes,warmups,
            (long long)(end-start));
     if (vl) printf(" vl=%d",vl);
+    if (threads) {
+        const int count = threads();
+        if (count > 0) printf(" threads=%d", count);
+    }
+    if (requested_cpu >= 0) printf(" cpu=%d", requested_cpu);
     putchar('\n');
     return 0;
 }
 
 int main(int argc, char **argv) {
-    if (argc != 7 || strcmp(abi, argv[1]) || strlen(argv[2]) != 1) return 2;
+    if ((argc != 7 && argc != 8) || strcmp(abi, argv[1]) || strlen(argv[2]) != 1) return 2;
+    if (argc == 8 && !pin(argv[7])) return 7;
     const char op = argv[2][0];
     const int n = number(argv[4], 8388608), passes = number(argv[5], 256);
     const int warmups = number(argv[6], 16);
@@ -165,6 +209,7 @@ int main(int argc, char **argv) {
     Kernel *kernel;
     if (!strcmp(argv[3], "scalar")) kernel = scalar;
     else if (!strcmp(argv[3], "auto")) kernel = automatic;
+    else if (op == 'm' && !strcmp(argv[3], "memcpy")) kernel = libc_copy;
     else if (op != 'm' && !strcmp(argv[3], vector_name)) kernel = simd;
     else if (op == 'r' && !strcmp(argv[3], "fma")) kernel = fused;
     else return 2;
@@ -180,13 +225,17 @@ int main(int argc, char **argv) {
     for (int j = 0; j < warmups; ++j) kernel(op, n, a, b, out);
     if (!parity(op, n, out)) return 5;
     memset(out, 0xff, n*sizeof(float));
+    if (!pinned()) return 7;
     const int64_t start = now_ns();
     for (int j = 0; j < passes; ++j) kernel(op, n, a, b, out);
     const int64_t end = now_ns();
     if (!parity(op, n, out)) return 5;
     free(a);
     if (start < 0 || end <= start) return 4;
-    printf("forge-bench-v1 %s %c %s %d %d %d pass %lld\n",
+    if (!pinned()) return 7;
+    printf("forge-bench-v1 %s %c %s %d %d %d pass %lld",
            abi, op, argv[3], n, passes, warmups, (long long)(end-start));
+    if (requested_cpu >= 0) printf(" cpu=%d", requested_cpu);
+    putchar('\n');
     return 0;
 }

@@ -1,6 +1,7 @@
 """! @brief Optional isolated NumPy comparison with preallocated outputs."""
 
 import importlib
+import os
 import sys
 import time
 
@@ -9,7 +10,22 @@ def main() -> int:
     """! @brief Run one validated NumPy trial using the native helper protocol.
     @return Zero for a checked result, three for missing NumPy, five for mismatch.
     """
-    abi, op, variant, size, count, warm = sys.argv[1:]
+    abi, op, variant, size, count, warm = sys.argv[1:7]
+    cpu = int(sys.argv[7]) if len(sys.argv) == 8 else None
+    if cpu is not None:
+        try:
+            if cpu not in os.sched_getaffinity(0):
+                return 7
+            os.sched_setaffinity(0, {cpu})
+        except (AttributeError, OSError):
+            return 7
+
+    def pinned() -> bool:
+        try:
+            return cpu is None or os.sched_getaffinity(0) == {cpu}
+        except OSError:
+            return False
+
     n, passes, warmups = int(size), int(count), int(warm)
     if not (8 <= n <= 8388608 and n % 8 == 0 and 1 <= passes <= 256 and 1 <= warmups <= 16):
         return 2
@@ -44,16 +60,23 @@ def main() -> int:
                 if op == "r":
                     np.add(out, a, out=out)
 
+    if not pinned():
+        return 7
     run(warmups)
     if not np.array_equal(expected, out.view(np.float32)):
         return 5
     out.fill(np.nan)
+    if not pinned():
+        return 7
     start = time.monotonic_ns()
     run(passes)
     elapsed = time.monotonic_ns() - start
     if not np.array_equal(expected, out.view(np.float32)):
         return 5
-    print(f"forge-bench-v1 {abi} {op} numpy {n} {passes} {warmups} pass {elapsed}")
+    if not pinned():
+        return 7
+    suffix = f" cpu={cpu}" if cpu is not None else ""
+    print(f"forge-bench-v1 {abi} {op} numpy {n} {passes} {warmups} pass {elapsed}{suffix}")
     return 0
 
 

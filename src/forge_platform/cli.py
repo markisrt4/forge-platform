@@ -17,6 +17,33 @@ from .snapshot import capture, load
 from .system import detect_system
 
 
+def _benchmark_summary(report: cpu.CpuBenchmark) -> None:
+    """! @brief Print one line per implementation with comparable rates and skip reasons."""
+    policy = "interleaved" if report.interleaved else "grouped"
+    placement = report.requested_cpu if report.requested_cpu is not None else "inherited"
+    print(
+        f"{report.status}  {policy}  cpu={placement}  trials={report.repetitions}  passes={report.passes}"
+    )
+    print("workload     size     variant     median rate             CV      scalar")
+    for row in report.results:
+        label = f"{row.workload:<11} {row.size:>8} {row.variant:<11}"
+        if row.median_per_second is None:
+            print(label, row.reason or row.status)
+            continue
+        rate = f"{row.median_per_second:.4g} {row.unit}"
+        if row.median_ns_per_call is not None:
+            rate = f"{row.median_ns_per_call:.4g} ns/call"
+        cv = f"{row.relative_stddev:.1%}" if row.relative_stddev is not None else "-"
+        ratio = f"{row.speedup_vs_scalar:.2f}x" if row.speedup_vs_scalar is not None else "-"
+        info = ""
+        if row.openblas_threads:
+            counts = dict.fromkeys(str(n or "?") for n in row.openblas_threads)
+            info = " threads=" + ",".join(counts)
+        if row.vector_bytes:
+            info += f" VL={row.vector_bytes}B"
+        print(f"{label} {rate:<22} {cv:>7} {ratio:>8}{info}")
+
+
 def main() -> int:
     """! @brief Dispatch a platform command and print JSON or labelled fields.
     @return Zero on success, two for invalid input, three for unavailable, four for failure.
@@ -51,13 +78,22 @@ def main() -> int:
         cpu_action.add_argument("--json", action="store_true")
     bench = cpu_group.add_parser("benchmark")
     bench.add_argument("--helper", default="forge-cpu-benchmark")
-    bench.add_argument("--size", type=int, default=262144)
+    vectors = bench.add_mutually_exclusive_group()
+    vectors.add_argument("--size", type=int, default=262144)
+    vectors.add_argument("--sizes", type=int, nargs="+", help="ordered vector sizes in elements")
+    bench.add_argument("--cpu", type=int, help="pin benchmark children to one allowed CPU")
+    bench.add_argument("--interleaved", action="store_true")
+    bench.add_argument("--memcpy", action="store_true")
+    bench.add_argument("--cooldown-celsius", type=float)
+    bench.add_argument("--cooldown-seconds", type=float, default=30, help="shared cooldown budget")
     bench.add_argument("--passes", type=int, default=32)
     bench.add_argument("--warmups", type=int, default=3)
     bench.add_argument("--repetitions", type=int, default=5)
     bench.add_argument("--extended", action="store_true")
     bench.add_argument("--openblas", action="store_true")
-    bench.add_argument("--matrix-size", type=int, default=64)
+    matrices = bench.add_mutually_exclusive_group()
+    matrices.add_argument("--matrix-size", type=int, default=64)
+    matrices.add_argument("--matrix-sizes", type=int, nargs="+")
     bench.add_argument("--numpy", action="store_true")
     plan_cpu = cpu_group.add_parser("profile")
     plan_cpu.add_argument("--profile", choices=cpu.PROFILE_NAMES, default="portable")
@@ -135,8 +171,18 @@ def main() -> int:
                     extended=args.extended,
                     openblas=args.openblas,
                     matrix_size=args.matrix_size,
+                    sizes=tuple(args.sizes) if args.sizes else None,
+                    matrix_sizes=tuple(args.matrix_sizes) if args.matrix_sizes else None,
+                    cpu=args.cpu,
+                    interleaved=args.interleaved,
+                    memcpy=args.memcpy,
+                    cooldown_celsius=args.cooldown_celsius,
+                    cooldown_seconds=args.cooldown_seconds,
                     timeout=args.timeout,
                 )
+                if not args.json:
+                    _benchmark_summary(diagnostic)
+                    return {"unavailable": 3, "failed": 4}.get(diagnostic.status, 0)
             elif args.command == "profile":
                 diagnostic = cpu.profile(
                     args.profile,

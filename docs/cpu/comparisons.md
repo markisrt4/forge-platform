@@ -1,8 +1,8 @@
 # CPU comparisons and SDK build profiles
 
 FP-C07 measures the local execution environment. FP-C08 describes a C
-compiler target. Neither operation changes affinity, scheduling, thread
-counts or governors. A measurement does not select a deployment policy.
+compiler target. The observer retains its affinity. Only benchmark children accept an
+explicit CPU restriction. Thread counts and governors remain unchanged. A measurement does not select a deployment policy.
 
 ## Build and run
 
@@ -25,6 +25,79 @@ call is `cpu.benchmark(numpy=True)` after `from forge_platform import cpu`.
 Omit NumPy to avoid importing it. No code builds automatically. Use
 a matching toolchain and ABI on each deployment target.
 
+## Controlling a comparison
+
+Rebuild the native helper before using the new options. The default remains
+one vector size, grouped repetitions, inherited affinity and no cooldown.
+The text view prints one row per implementation with its median, coefficient
+of variation, scalar ratio or skip reason. Use `--json` for full version 1
+records. This example selects the first CPU allowed to the calling thread.
+
+```sh
+make -C native forge-cpu-benchmark forge-cpu-probe CXX=clang++
+allowed=$(python -c 'import os; print(min(os.sched_getaffinity(0)))')
+forge-platform cpu benchmark --helper ./native/forge-cpu-benchmark \
+  --probe ./native/forge-cpu-probe --cpu "$allowed" --interleaved \
+  --sizes 4096 65536 262144 --matrix-sizes 24 64 128 \
+  --extended --openblas --cooldown-celsius 70 --cooldown-seconds 30
+```
+
+With installed helpers the Python equivalent is
+
+```python
+import os
+from forge_platform import cpu
+
+report = cpu.benchmark(
+    cpu=min(os.sched_getaffinity(0)), interleaved=True,
+    sizes=(4096, 65536, 262144), matrix_sizes=(24, 64, 128),
+    extended=True, openblas=True, cooldown_celsius=70, cooldown_seconds=30,
+)
+```
+
+- `--cpu` accepts one logical index in 0..1023. Each native or NumPy child
+  checks its inherited mask, narrows its calling thread before loading optional
+  libraries and verifies the singleton mask around timing. Failure skips that
+  implementation with `affinity_unavailable`. A successful frame must echo
+  `cpu=N`. The observer and verification helper retain their own affinity.
+  `requested_cpu` describes intent and `child_cpu` records confirmed placement.
+  Neither field establishes the residency of library-created threads.
+- `--interleaved` rotates the starting implementation by one each repetition
+  within a workload and size. For A, B, C the first two rounds are ABC and BCA.
+  A failed or gated implementation loses its remaining turns. `trial_order`
+  records zero-based launch attempts across the run. A case's before/after
+  context can span other cases, while its wall time sums only its own trials.
+- `--cooldown-celsius` checks the maximum visible thermal reading before
+  each trial. Choose a threshold appropriate for the visible sensors.
+  `--cooldown-seconds` bounds cumulative polling and waiting across the run
+  (default 30, range 0..300). The observer polls at most every half second
+  while hot. Zero permits an immediate check. Missing readings or continued
+  heat skip the case with `temperature_unavailable` or `cooldown_exhausted`.
+  Later cool cases remain eligible. `cooldown_used_seconds` records budget
+  consumed outside timed work. No thermal, frequency or scheduler policy changes.
+- `--sizes` and `--matrix-sizes` each accept 1..16 distinct multiples of eight
+  in input order. They replace their corresponding singular argument.
+  Matrix sweeps enable matrix controls independently. The sweeps run separately,
+  and the transition control runs once per extended AArch64 comparison.
+  Top-level `size` and `matrix_size` retain the first point. Use each row's
+  `size` when grouping results. Speedups always use a matching scalar point.
+- `--memcpy` (also in `--extended`) adds an indirect native libc memcpy
+  call per pass. All copy rows count both input and output bytes.
+  `working_set_bytes` counts logical timed arrays. For size N it is 8N for
+  copies, 12N for real and interleaved complex FP32, 6N for Q15 and 12N² for
+  square FP32 matrices. It excludes scratch, validation and library storage.
+  `units_per_pass` gives the numerator before multiplication by timed passes.
+  `median_flops_per_second` counts two operations per real element, six per
+  complex pair and 2N³ per matrix multiply. Fixed-point, copy and transition
+  cases have no floating-point rate.
+- For `--openblas`, `thread_environment` lists inherited OPENBLAS_NUM_THREADS,
+  GOTO_NUM_THREADS and OMP_NUM_THREADS pairs when present. The native child
+  queries `openblas_get_num_threads` after timing. Each `openblas_threads`
+  entry records the configured count for a successful trial or null if the
+  getter is unavailable. A configured count can exceed the number of active
+  workers. Mixed observations suppress aggregate rates with
+  `openblas_threads_changed`. No thread setting is changed.
+
 ## Measurement protocol
 
 The observer obtains execution evidence once. Explicit SIMD and fused
@@ -32,7 +105,7 @@ objects require advertised features and confirmed execution support.
 On x86 both common process flags and helper-local CPUID/XGETBV support
 must agree. The timed child rechecks AVX state and AVX2 or FMA through
 compiler CPU support builtins. ARM rechecks its own Linux HWCAP bits.
-Each trial runs in a fresh bounded subprocess. A child can migrate.
+Each trial runs in a fresh bounded subprocess. An unpinned child can migrate.
 An observation cannot certify other CPUs or remove the need for runtime
 checks. No new optimized instructions are injected into existing programs.
 
@@ -40,7 +113,7 @@ checks. No new optimized instructions are injected into existing programs.
 | --- | --- | --- |
 | real | scalar, auto, NEON or AVX2 target, fused, optional NumPy | one FP32 x*y+x |
 | complex | scalar, auto, NEON or AVX2 target, optional NumPy | one interleaved complex FP32 multiply |
-| memory | scalar, auto, optional NumPy | logical bytes read plus written by a copy |
+| memory | scalar, auto, optional libc memcpy and NumPy | logical bytes read plus written by a copy |
 
 Scalar and automatic objects use the compiler target baseline with
 contraction disabled. Scalar loop and SLP vectorization are disabled,

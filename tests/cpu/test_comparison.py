@@ -41,7 +41,7 @@ CONTEXT = cpu.BenchmarkContext(
 def measure(
     action: Callable[[], None], config: BenchmarkConfig, **kwargs: object
 ) -> SimpleNamespace:
-    assert config.repetitions == 2 and config.categories == ("thermal",)
+    assert config.repetitions == 1 and config.categories == ("thermal",)
     for _ in range(config.repetitions):
         action()
     return SimpleNamespace(
@@ -203,3 +203,131 @@ def test_extended_comparison() -> None:
     transition = cases["transition", "sme"]
     assert transition.vector_bytes == 32 and transition.median_ns_per_call == 1
     assert transition.parity is None and transition.speedup_vs_scalar is None
+
+
+def test_methodology(capsys: pytest.CaptureFixture[str]) -> None:
+    def child(
+        command: str, args: list[str], timeout: float, *, json_output: bool
+    ) -> tuple[ProbeResult, str]:
+        assert args[-1] == "0"
+        words = args[1:-1] if command == sys.executable else args[:-1]
+        threads = " threads=4" if words[2] == "openblas" else ""
+        ns = int(words[3]) * (2 if words[2] == "scalar" else 1)
+        return {
+            "status": "available"
+        }, f"forge-bench-v1 {' '.join(words)} pass {ns}{threads} cpu=0\n"
+
+    with (
+        patch("forge_platform.cpu.comparison.verify", return_value=ARM),
+        patch("forge_platform.cpu.comparison._context", return_value=CONTEXT),
+        patch("forge_platform.performance.benchmark", side_effect=measure),
+        patch.dict("os.environ", {"OPENBLAS_NUM_THREADS": "8"}),
+        patch("os.sched_setaffinity") as setter,
+        patch(RUN, side_effect=child),
+    ):
+        report = cpu.benchmark(
+            sizes=(8, 16),
+            matrix_sizes=(16, 24),
+            cpu=0,
+            interleaved=True,
+            passes=2,
+            repetitions=2,
+            numpy=True,
+            openblas=True,
+            memcpy=True,
+        )
+        setter.assert_not_called()
+    assert report.status == "available" and report.size == 8 and report.matrix_size == 16
+    assert dict(report.thread_environment)["OPENBLAS_NUM_THREADS"] == "8"
+    assert all(r.child_cpu == 0 and r.parity for r in report.results)
+    assert report.results[0].trial_order == (0, 9)
+    assert report.results[1].trial_order == (1, 5)
+    cases = {(r.workload, r.size, r.variant): r for r in report.results}
+    assert cases["memory", 16, "memcpy"].median_per_second == 16e9
+    assert cases["memory", 16, "memcpy"].working_set_bytes == 128
+    assert cases["real", 8, "auto"].median_flops_per_second == 4e9
+    assert cases["complex", 16, "auto"].median_flops_per_second == 6e9
+    assert cases["matrix", 24, "openblas"].openblas_threads == (4, 4)
+    assert cases["matrix", 24, "openblas"].speedup_vs_scalar == 2
+    with (
+        patch.object(
+            sys,
+            "argv",
+            "forge-platform cpu benchmark --cpu 0 --sizes 8 16 --matrix-sizes 16 24 --interleaved --memcpy --openblas".split(),
+        ),
+        patch.object(cpu, "benchmark", return_value=report) as run,
+    ):
+        assert cli.main() == 0
+        assert run.call_args.kwargs["sizes"] == (8, 16) and run.call_args.kwargs["cpu"] == 0
+    summary = capsys.readouterr().out
+    assert "threads=4" in summary and "memcpy" in summary and "elapsed_ns" not in summary
+
+
+@pytest.mark.parametrize(
+    ("code", "suffix", "reason"),
+    [
+        (7, "", "affinity_unavailable"),
+        (0, "", "malformed_output"),
+        (0, " cpu=2", "malformed_output"),
+    ],
+)
+def test_require_child_confirmation(code: int, suffix: str, reason: str) -> None:
+    args = "aarch64 m memcpy 8 1 1".split()
+    with patch(
+        RUN,
+        return_value=(
+            {"status": "failed" if code else "available", "exit_code": code},
+            f"forge-bench-v1 {' '.join(args)} pass 15{suffix}\n",
+        ),
+    ):
+        assert _trial("helper", args, 2, cpu=0) == (None, reason)
+
+
+def test_bounded_cooldown() -> None:
+    from forge_platform.cpu.comparison import _Cooldown
+
+    with (
+        patch("forge_platform.performance.LinuxPerformanceBackend") as provider,
+        patch(
+            "forge_platform.cpu.comparison.time.monotonic",
+            side_effect=[0, 0, 0.25, 0.25, 1, 1, 1, 2, 2, 3, 3],
+        ),
+        patch("forge_platform.cpu.comparison.time.sleep") as sleep,
+    ):
+        backend = provider.return_value
+        thermal = backend.snapshot.return_value.thermal
+        thermal.maximum_celsius = 80
+        budget = _Cooldown(60, 0.25)
+        assert budget.wait(backend) == "cooldown_exhausted"
+        assert budget.remaining == 0 and budget.wait(backend) == "cooldown_exhausted"
+        thermal.maximum_celsius = None
+        assert budget.wait(backend) == "temperature_unavailable"
+        thermal.maximum_celsius = 59
+        assert budget.wait(backend) is None
+        sleep.assert_called_once_with(0.25)
+
+
+def test_method_limits() -> None:
+    for points in ((), (8, 8), (9,), tuple(range(8, 145, 8))):
+        with pytest.raises(ValueError):
+            cpu.benchmark(sizes=points)
+    with pytest.raises(ValueError):
+        cpu.benchmark(cpu=-1)
+    with pytest.raises(ValueError):
+        cpu.benchmark(matrix_sizes=(264,))
+    with pytest.raises(ValueError):
+        cpu.benchmark(cooldown_seconds=float("inf"))
+
+
+def test_openblas_thread_consistency() -> None:
+    from forge_platform.cpu.comparison import _finish, _plan
+
+    row = replace(
+        _plan(ARM, "matrix", "openblas", 8),
+        elapsed_ns=(100, 110),
+        openblas_threads=(2, 4),
+    )
+    mixed = _finish(row, 1, 2)
+    assert mixed.reason == "openblas_threads_changed" and mixed.median_per_second is None
+    unknown = _finish(replace(row, openblas_threads=(None, None)), 1, 2)
+    assert unknown.status == "available" and unknown.openblas_threads == (None, None)
