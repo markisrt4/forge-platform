@@ -1,15 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""! @brief Pushbutton event callback interface.
-"""
+"""! @brief Pushbutton event callback interface."""
 
 from abc import ABC, abstractmethod
 
 
 class PushButtonCallbackIf(ABC):
-    """! @brief Receives physical pushbutton state-change events.
-    """
+    """! @brief Receives physical pushbutton state-change events."""
 
     @abstractmethod
     def pressed(self) -> None:
