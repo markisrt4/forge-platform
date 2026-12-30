@@ -37,3 +37,9 @@ files = ["src/forge_platform"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "-m 'not hardware' --strict-markers"
+markers = [
+    "hardware: requires explicitly selected physical hardware",
+    "integration: exercises interactions between components",
+    "system: exercises installed runtime or platform services",
+]
