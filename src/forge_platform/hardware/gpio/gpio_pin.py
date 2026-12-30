@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
+"""! @brief Physical GPIO pin descriptions.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,8 +11,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class GpioPin:
-    """
-    Describes one physical pin on a Raspberry Pi GPIO header.
+    """! @brief Describes one physical pin on a Raspberry Pi GPIO header.
     """
 
     physical_pin: int
@@ -19,9 +21,8 @@ class GpioPin:
 
     @property
     def is_gpio(self) -> bool:
-        """Return whether this value identifies a GPIO pin.
-
-        @retval True The header position maps to a BCM GPIO number.
-        @retval False The position is power, ground, or otherwise non-GPIO.
+        """! @brief Return whether this value identifies a GPIO pin.
+        @param self Instance.
+        @return True if the pin maps to a BCM GPIO number.
         """
         return self.bcm is not None
