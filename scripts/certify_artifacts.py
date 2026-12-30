@@ -57,20 +57,39 @@ def main() -> None:
     require({p.name for p in out.iterdir()} == expected, "Downloaded inventory mismatch")
     raw = (out / "forge-provenance.json").read_bytes()
     require(hashlib.sha256(raw).hexdigest() == digest, "Provenance digest mismatch")
+    require(len(raw) <= 1024 * 1024, "Oversized provenance")
     manifest = json.loads(raw)
+    require(set(manifest) == {"schema_version", "repository", "version", "tag",
+                             "revision", "workflow", "run_id", "request_id", "artifacts"},
+            "Unexpected provenance fields")
     require(manifest["schema_version"] == 1 and manifest["repository"] == repo
             and manifest["version"] == version and manifest["tag"] == tag
             and manifest["revision"] == revision and manifest["run_id"] == run_id
             and manifest["workflow"] == "publish-release.yml", "Provenance mismatch")
     require(run["display_title"] == "Forge publication / " + manifest["request_id"],
             "Publication correlation mismatch")
+    request = manifest["request_id"]
+    require(bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request)), "Invalid correlation")
+    evidence = out.parent / "publication-evidence"
+    evidence.mkdir()
+    subprocess.run(["gh", "run", "download", str(run_id), "--repo", repo,
+                    "--name", f"forge-provenance-{request}", "--dir", str(evidence)],
+                   check=True)
+    require({p.name for p in evidence.iterdir()} == {"forge-provenance.json"},
+            "Unexpected Actions evidence inventory")
+    require((evidence / "forge-provenance.json").read_bytes() == raw,
+            "Actions and release provenance differ")
     records = manifest["artifacts"]
     require(len(records) == len(names) and {a["id"]: a["file"] for a in records} == names,
             "Manifest inventory mismatch")
     checksums = []
     for item in records:
+        require(set(item) == {"id", "file", "size", "sha256"}, "Unexpected artifact fields")
+        require(type(item["size"]) is int and 0 < item["size"] <= 8 * 1024**3,
+                "Invalid artifact size")
         path = out / item["file"]
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
         require(actual == item["sha256"] and path.stat().st_size == item["size"],
                 "Artifact integrity mismatch")
         checksums.append(f"{actual}  {path.name}")
