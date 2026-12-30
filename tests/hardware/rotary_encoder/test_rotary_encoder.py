@@ -20,7 +20,7 @@ from forge_platform.hardware.rotary_encoder.gpio_rotary_encoder import GpioRotar
         ((11, 11, None), "different physical pins"),
         ((11, 13, 11), "different physical pins"),
         ((1, 13, None), "GPIO"),
-        ((11, 40, None), "GPIO"),
+        ((11, 39, None), "GPIO"),
     ],
 )
 def test_gpio_pin_validation(pins, message):
