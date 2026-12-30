@@ -86,4 +86,4 @@ def test_pin_model() -> None:
     assert RpiGpioHeader.by_physical_pin(27) == pin
     assert not GpioPin(1, None, "3V3", "Power").is_gpio
     with pytest.raises(FrozenInstanceError):
-        setattr(pin, "bcm", 1)
+        pin.bcm = 1
