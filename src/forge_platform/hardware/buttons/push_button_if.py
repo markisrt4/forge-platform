@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""! @brief Pushbutton hardware interface.
-"""
+"""! @brief Pushbutton hardware interface."""
 
 from abc import ABC, abstractmethod
 
@@ -11,8 +10,7 @@ from forge_platform.hardware.buttons.push_button_state import PushButtonState
 
 
 class PushButtonIf(ABC):
-    """! @brief Interface for a physical pushbutton.
-    """
+    """! @brief Interface for a physical pushbutton."""
 
     @abstractmethod
     def start(self) -> None:
