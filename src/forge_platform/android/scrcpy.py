@@ -1,5 +1,10 @@
 """! @brief Build scrcpy viewer arguments independently of window ownership."""
 
+import re
+import shlex
+
+from .adb import shell
+from .applications import valid_package
 from .display import encoder_size
 
 
@@ -24,3 +29,21 @@ def viewer_command(
         "--window-x=0",
         "--window-y=0",
     ], frame
+
+
+def display_id(log: bytes) -> int | None:
+    """! @brief Read the virtual display identifier from this viewer's log segment."""
+    match = re.search(rb"New display:[^\r\n]*\(id=(\d+)\)", log)
+    return int(match[1]) if match else None
+
+
+def open_on_display(package: str, uri: str, display: int) -> None:
+    """! @brief Deliver a quoted VIEW intent exclusively to a virtual display."""
+    if display <= 0 or not valid_package(package):
+        raise ValueError("Expected a virtual display and Android package")
+    command = shlex.join([
+        "am", "start", "--display", str(display), "-a", "android.intent.action.VIEW",
+        "-d", uri, "-p", package,
+    ])
+    if "unable to resolve" in shell(None, command):
+        raise RuntimeError("Android could not resolve the destination")

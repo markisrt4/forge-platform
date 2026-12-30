@@ -25,3 +25,13 @@ def test_intent_fallback() -> None:
         run.side_effect = [({"exit_code": 1}, "missing"), ({"exit_code": 0}, "")]
         assert AndroidIntentLauncher("am").open_package_or_uri("org.example", "geo:0,0") == "uri"
         assert run.call_args.args[1][-1] == "geo:0,0"
+
+
+def test_offline_is_not_absence() -> None:
+    from forge_platform.android.applications import package_status
+
+    with patch("forge_platform.runner.run_probe") as run:
+        run.side_effect = [({"exit_code": 1}, ""), ({"exit_code": 1}, "unauthorized")]
+        assert package_status("org.example") is None
+        run.side_effect = [({"exit_code": 1}, "")] * 2
+        assert package_status("org.example") is False

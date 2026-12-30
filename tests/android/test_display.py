@@ -23,3 +23,11 @@ def test_session_audio_path() -> None:
     env = {"PULSE_RUNTIME_PATH": "/custom"}
     assert session_environment(env, runtime, "wl")["PULSE_RUNTIME_PATH"] == "/custom"
     assert "WAYLAND_DISPLAY" not in env
+
+
+def test_virtual_display_only() -> None:
+    from forge_platform.android.scrcpy import display_id, open_on_display
+
+    assert display_id(b"New display: 800x600 (id=9)") == 9
+    with pytest.raises(ValueError):
+        open_on_display("org.example", "geo:0,0", 0)
