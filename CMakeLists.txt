@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ForgePlatform VERSION 0.2.0 LANGUAGES CXX)
+project(ForgePlatform VERSION 0.3.0 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
@@ -19,6 +19,7 @@ forge_platform_cpu_profile_v1(forge_platform_cpu portable)
 install(TARGETS forge_platform_cpu EXPORT ForgePlatformTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES LICENSE CHANGELOG.md docs/cpu/sdk.md DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/ForgePlatform")
 install(EXPORT ForgePlatformTargets NAMESPACE ForgePlatform:: DESTINATION "${package_dir}")
 configure_package_config_file(cmake/ForgePlatformConfig.cmake.in

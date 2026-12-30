@@ -31,7 +31,7 @@ evaluates synthetic masks and registers. It does not qualify hardware.
 ```cmake
 cmake_minimum_required(VERSION 3.22)
 project(MyDSP LANGUAGES CXX)
-find_package(ForgePlatform 0.2 CONFIG REQUIRED COMPONENTS CPU)
+find_package(ForgePlatform 0.3 CONFIG REQUIRED COMPONENTS CPU)
 add_library(my_dsp STATIC dispatch.cpp)
 target_link_libraries(my_dsp PRIVATE ForgePlatform::CPU)
 forge_platform_cpu_profile_v1(my_dsp runtime-dispatch)
