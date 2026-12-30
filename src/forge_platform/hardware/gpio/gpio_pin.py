@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""! @brief Physical GPIO pin descriptions.
-"""
+"""! @brief Physical GPIO pin descriptions."""
 
 from __future__ import annotations
 
@@ -11,8 +10,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class GpioPin:
-    """! @brief Describes one physical pin on a Raspberry Pi GPIO header.
-    """
+    """! @brief Describes one physical pin on a Raspberry Pi GPIO header."""
 
     physical_pin: int
     bcm: int | None
