@@ -74,3 +74,8 @@ child timings. CPU discovery and ordinary performance sampling have no
 dependency on the benchmark executable. Acceleration profiles describe
 C target and per-object options for SDK consumers. The consuming project
 owns runtime dispatch and any acceptance thresholds.
+
+The [C++17 CPU SDK](../cpu/sdk.md) owns baseline native capability checks
+in `native/cpu.cpp`. The CPU helpers reuse that implementation. The SDK
+has no dependency on Python or the helper executables. Installed CMake
+profiles check compiler-target support separately from runtime eligibility.

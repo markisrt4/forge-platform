@@ -1,5 +1,7 @@
 # CPU discovery
 
+For native consumers see the [standalone C++17 SDK](sdk.md).
+
 Forge applications can query Linux kernel evidence through frozen Python
 records or the canonical CLI. Each call takes a fresh, read-only observation.
 No call changes affinity, frequency, scheduling or vector length.

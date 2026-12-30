@@ -1,19 +1,17 @@
 //! @file arm_main.cpp
 //! @brief Baseline dispatcher. Python starts a new process for each gated operation.
-#include <errno.h>
+#include "extended.h"
 #include <stdio.h>
 #include <string.h>
-#include <sys/auxv.h>
 
 extern void fp32(), fma32(), fp64(), fma64(), integer(), fp16(), dotprod();
 
 struct Operation {
     const char *name;
     void (*run)();
-    unsigned long required;
+    cpu::Isa required;
 };
 
-#include "extended.h"
 #ifdef __aarch64__
 //! @brief Exercise the same isolated entry points as the timed implementations.
 static int extended(const char *name) {
@@ -49,34 +47,27 @@ static int extended(const char *name) {
 #endif
 
 int main(int argc, char **argv) {
-    // Linux UAPI asm/hwcap.h. Check the child ABI too, even on direct invocation.
+    using cpu::Isa;
 #if defined(__aarch64__)
     const char *abi = "aarch64";
-    constexpr unsigned neon = 1u << 1, fp = neon | 1u, fused = fp;
-    constexpr unsigned half = fp | (1u << 10), dot = neon | (1u << 20);
-#elif defined(__arm__)
-    const char *abi = "arm";
-    constexpr unsigned neon = 1u << 12, fp = neon | (1u << 6), fused = fp | (1u << 16);
-    constexpr unsigned half = fp | (1u << 23), dot = neon | (1u << 24);
 #else
-#error Unsupported ARM target
+    const char *abi = "arm";
 #endif
     const Operation tests[] = {
-        {"fp32", fp32, fp}, {"fma32", fma32, fused},
+        {"fp32", fp32, Isa::neon_fp}, {"fma32", fma32, Isa::fma},
 #if defined(__aarch64__)
-        {"fp64", fp64, fp}, {"fma64", fma64, fused},
+        {"fp64", fp64, Isa::neon_fp}, {"fma64", fma64, Isa::fma},
 #endif
-        {"integer", integer, neon}, {"fp16", fp16, half}, {"dotprod", dotprod, dot},
+        {"integer", integer, Isa::neon}, {"fp16", fp16, Isa::fp16}, {"dotprod", dotprod, Isa::dotprod},
     };
     if (argc == 2) {
         for (const auto &test : tests) {
             if (strcmp(test.name, argv[1]) != 0) continue;
             printf("forge-arm-v1 %s %s ", abi, test.name);
-            errno = 0;
-            const unsigned long mask = getauxval(AT_HWCAP);
-            if (errno != 0) {
+            const auto caps = cpu::detect();
+            if (!caps.hwcap_valid) {
                 puts("no_mask");
-            } else if ((mask & test.required) != test.required) {
+            } else if (!cpu::eligible(caps, test.required)) {
                 puts("rejected");
             } else {
                 test.run();

@@ -12,14 +12,14 @@ install: forge-egl-probe
 # invocation so a change of toolchain cannot reuse a different ABI.
 ifneq ($(filter forge-cpu-probe install-cpu,$(MAKECMDGOALS)),)
 CPU_TARGET := $(shell $(CXX) $(CPPFLAGS) $(CXXFLAGS) -dumpmachine)
-CPU_FLAGS = $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fno-fast-math -fno-lto
+CPU_FLAGS = -I../include $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fno-fast-math -fno-lto
 .PHONY: forge-cpu-probe install-cpu
 install-cpu: forge-cpu-probe
 	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/$<"
 
 ifneq ($(filter x86_64-% amd64-%,$(CPU_TARGET)),)
 forge-cpu-probe: cpu_probe.cpp
-	$(CXX) $(CPU_FLAGS) -march=x86-64 -mtune=generic $< $(LDFLAGS) -o $@
+	$(CXX) $(CPU_FLAGS) -march=x86-64 -mtune=generic $< cpu.cpp $(LDFLAGS) -o $@
 else
 ifneq ($(filter aarch64-% arm64-%,$(CPU_TARGET)),)
 CPU_ABI = aarch64
@@ -53,7 +53,7 @@ CPU_OBJECTS = $(addprefix $(CPU_DIR)/,$(addsuffix .o,$(CPU_TESTS)))
 .PHONY: $(CPU_OBJECTS)
 forge-cpu-probe: $(CPU_OBJECTS)
 	$(CXX) $(CPU_FLAGS) $(BASE) -c arm_main.cpp -o $(CPU_DIR)/main.o
-	$(CXX) $(CPU_FLAGS) $(BASE) $(CPU_DIR)/main.o $(CPU_OBJECTS) $(EXT) $(LDFLAGS) -o forge-cpu-probe
+	$(CXX) $(CPU_FLAGS) $(BASE) cpu.cpp $(CPU_DIR)/main.o $(CPU_OBJECTS) $(EXT) $(LDFLAGS) -o forge-cpu-probe
 
 OP = $(basename $(notdir $@))
 $(CPU_OBJECTS):
@@ -69,7 +69,7 @@ endif
 # cannot affect the dispatcher, reference calculation or scalar baseline.
 ifneq ($(filter forge-cpu-benchmark install-cpu-benchmark,$(MAKECMDGOALS)),)
 BENCH_TARGET := $(shell $(CXX) $(CPPFLAGS) $(CXXFLAGS) -dumpmachine)
-BENCH_FLAGS = $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -O3 -fno-lto -fno-fast-math -ffp-contract=off
+BENCH_FLAGS = -I../include $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -O3 -fno-lto -fno-fast-math -ffp-contract=off
 ifneq ($(filter x86_64-% amd64-%,$(BENCH_TARGET)),)
 BENCH_BASE = -march=x86-64 -mtune=generic
 BENCH_SIMD = $(BENCH_BASE) -mavx2
@@ -95,7 +95,7 @@ forge-cpu-benchmark:
 	$(CXX) $(BENCH_FLAGS) $(BENCH_SIMD) -DKERNEL=simd -DSIMD -c benchmark_kernel.cpp -o $(BENCH_DIR)/simd.o
 	$(CXX) $(BENCH_FLAGS) $(BENCH_FMA) -DKERNEL=fused -DFUSED -c benchmark_kernel.cpp -o $(BENCH_DIR)/fma.o
 	$(CXX) $(BENCH_FLAGS) $(BENCH_SCALAR) -c benchmark_main.cpp -o $(BENCH_DIR)/main.o
-	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) $(addprefix $(BENCH_DIR)/,main.o scalar.o auto.o simd.o fma.o) $(EXT) $(LDFLAGS) -ldl -o $@
+	$(CXX) $(BENCH_FLAGS) $(BENCH_BASE) cpu.cpp $(addprefix $(BENCH_DIR)/,main.o scalar.o auto.o simd.o fma.o) $(EXT) $(LDFLAGS) -ldl -o $@
 
 install-cpu-benchmark: forge-cpu-benchmark
 	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/$<"

@@ -8,9 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if defined(__arm__) || defined(__aarch64__)
-#include <sys/auxv.h>
-#endif
 
 using Kernel = void(char, int, const float *, const float *, float *);
 extern Kernel scalar, automatic, simd, fused;
@@ -28,14 +25,10 @@ constexpr const char *abi = "arm", *vector_name = "neon";
 //! @brief Recheck execution state in this child before entering a specialized object.
 static bool enabled(bool fma) {
 #if defined(__x86_64__)
-    return __builtin_cpu_supports("avx") &&
-           (fma ? __builtin_cpu_supports("fma") : __builtin_cpu_supports("avx2"));
-#elif defined(__aarch64__)
-    (void)fma;
-    return (getauxval(AT_HWCAP) & 3u) == 3u;
+    // An isolated diagnostic reports local observations, never SDK dispatch authority.
+    return cpu::supports(cpu::detect(), fma ? cpu::Isa::fma : cpu::Isa::avx2);
 #else
-    const unsigned need = (1u << 6) | (1u << 12) | (fma ? 1u << 16 : 0);
-    return (getauxval(AT_HWCAP) & need) == need;
+    return cpu::eligible(fma ? cpu::Isa::fma : cpu::Isa::neon_fp);
 #endif
 }
 

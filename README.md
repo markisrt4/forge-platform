@@ -60,3 +60,9 @@ make -C native forge-cpu-benchmark forge-cpu-probe
 forge-platform cpu benchmark --helper ./native/forge-cpu-benchmark --probe ./native/forge-cpu-probe --json
 forge-platform cpu profile --profile runtime-dispatch --cc cc --json
 ```
+
+## Standalone C++17 SDK
+
+Build and consume [ForgePlatform::CPU](docs/cpu/sdk.md) with CMake 3.22+
+for thread-local ISA checks, portable fallback and isolated target profiles.
+The static library and installed CMake package work without Python.
