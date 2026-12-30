@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from .._kernel import _read, cpu_list
 from ..runner import run_probe
-from ._gates import gate, requirements
+from ._benchmark_plan import _cases, _schedule, _skip_reason, _validate, _work
 from .layout import observer_affinity
 from .models import FrequencyPolicy
 from .verification import Verification, VerificationStatus, verify
@@ -167,50 +167,17 @@ def _trial(
 
 
 def _plan(evidence: Verification, workload: str, variant: str, size: int) -> Comparison:
-    arch = evidence.architecture or ""
-    unit, units = {
-        "real": ("elements/s", size),
-        "fixed": ("elements/s", size),
-        "matrix": ("FLOP/s", 2 * size**3),
-        "transition": ("calls/s", size),
-        "complex": ("complex/s", size // 2),
-        "memory": ("bytes/s", 8 * size),
-    }[workload]
-    footprint = {
-        "memory": 8 * size,
-        "fixed": 6 * size,
-        "matrix": 12 * size**2,
-        "transition": None,
-    }.get(workload, 12 * size)
-    row = Comparison(
+    unit, units, footprint = _work(workload, size)
+    return Comparison(
         workload,
         variant,
         unit,
         "unavailable",
-        None,
+        _skip_reason(evidence, workload, variant),
         size=size,
         units_per_pass=units,
         working_set_bytes=footprint,
     )
-    if variant in ("neon", "avx2", "fma"):
-        reason = gate(evidence, requirements(arch, variant))
-        if reason:
-            return replace(row, reason=reason)
-    if variant in ("fcma", "sve", "sve2", "sme"):
-        required = {
-            "fcma": ("neon", "fp", "fcma"),
-            "sve": ("fp", "sve"),
-            "sve2": ("fp", "sve", "sve2"),
-            "sme": ("sme",) if workload == "transition" else ("fp", "sme"),
-        }[variant]
-        reason = gate(evidence, required)
-        if reason:
-            return replace(row, reason=reason)
-        if variant == "sme" and workload == "matrix" and not (evidence.hwcap2 or 0) & (1 << 29):
-            return replace(
-                row, reason="missing_evidence" if evidence.hwcap2 is None else "unsupported"
-            )
-    return row
 
 
 @dataclass
@@ -391,17 +358,6 @@ def _finish(row: Comparison, passes: int, repetitions: int) -> Comparison:
     )
 
 
-def _sweep(values: tuple[int, ...] | None, default: int, limit: int) -> tuple[int, ...]:
-    points = (default,) if values is None else tuple(values)
-    if (
-        not 1 <= len(points) <= 16
-        or any(type(n) is not int or not 8 <= n <= limit or n % 8 for n in points)
-        or len(set(points)) != len(points)
-    ):
-        raise ValueError(f"Expected 1..16 unique multiples of eight in 8..{limit}")
-    return points
-
-
 def benchmark(
     *,
     helper: str = "forge-cpu-benchmark",
@@ -447,37 +403,21 @@ def benchmark(
     """
     from ..performance import LinuxPerformanceBackend
 
-    if (
-        any(
-            type(value) is not int or not low <= value <= high
-            for value, low, high in (
-                (size, 8, 8388608),
-                (matrix_size, 8, 256),
-                (passes, 1, 256),
-                (warmups, 1, 16),
-                (repetitions, 2, 30),
-            )
-        )
-        or size % 8
-        or matrix_size % 8
-    ):
-        raise ValueError(
-            "Expected matrix size 8..256 and size 8..8388608 divisible by 8, passes 1..256, warmups 1..16 and repetitions 2..30"
-        )
-    if not math.isfinite(timeout) or not 0 < timeout <= 60:
-        raise ValueError("Benchmark timeout must be positive and at most 60 seconds")
-    sizes = _sweep(sizes, size, 8388608)
-    orders = (
-        _sweep(matrix_sizes, matrix_size, 256)
-        if extended or openblas or matrix_sizes is not None
-        else ()
+    sizes, orders = _validate(
+        size=size,
+        matrix_size=matrix_size,
+        passes=passes,
+        warmups=warmups,
+        repetitions=repetitions,
+        timeout=timeout,
+        sizes=sizes,
+        matrix_sizes=matrix_sizes,
+        extended=extended,
+        openblas=openblas,
+        cpu=cpu,
+        cooldown_celsius=cooldown_celsius,
+        cooldown_seconds=cooldown_seconds,
     )
-    if cpu is not None and (type(cpu) is not int or not 0 <= cpu < 1024):
-        raise ValueError("Expected a logical CPU index in 0..1023")
-    if (
-        cooldown_celsius is not None and not math.isfinite(cooldown_celsius)
-    ) or not 0 <= cooldown_seconds <= 300:
-        raise ValueError("Expected a finite cooldown temperature and a budget of 0..300 seconds")
     size = sizes[0]
     evidence = verify(probe=probe, timeout=timeout)
     arch = evidence.architecture
@@ -493,49 +433,15 @@ def benchmark(
             repetitions,
             (),
         )
-    vector = "avx2" if arch == "x86_64" else "neon"
     backend = LinuxPerformanceBackend()
     rows = []
-    arm = extended and arch == "aarch64"
-    extra = ["numpy"] if numpy else []
-    cases: list[tuple[str, list[str], int]] = []
-    for n in sizes:
-        cases.extend(
-            [
-                ("real", ["scalar", "auto", vector, "fma"] + (["sve"] if arm else []) + extra, n),
-                ("complex", ["scalar", "auto", vector] + (["fcma"] if arm else []) + extra, n),
-                (
-                    "memory",
-                    ["scalar", "auto"] + (["memcpy"] if memcpy or extended else []) + extra,
-                    n,
-                ),
-            ]
-        )
-        if extended:
-            cases.append(("fixed", ["scalar", "auto"] + (["sve2"] if arm else []), n))
-    for n in orders:
-        cases.append(
-            (
-                "matrix",
-                ["scalar", "auto"] + (["sme"] if arm else []) + (["openblas"] if openblas else []),
-                n,
-            )
-        )
-    if arm:
-        cases.append(("transition", ["scalar", "sme"], 1024))
+    cases = _cases(arch, sizes, orders, extended, numpy, memcpy, openblas)
     cooldown = _Cooldown(cooldown_celsius, cooldown_seconds)
     order = 0
     for workload, variants, count in cases:
         group = [_plan(evidence, workload, variant, count) for variant in variants]
         active = [i for i, row in enumerate(group) if not row.reason]
-        if interleaved:
-            schedule = [
-                active[(j + r) % len(active)]
-                for r in range(repetitions)
-                for j in range(len(active))
-            ]
-        else:
-            schedule = [i for i in active for _ in range(repetitions)]
+        schedule = _schedule(active, repetitions, interleaved)
         for i in schedule:
             if group[i].reason:
                 continue
