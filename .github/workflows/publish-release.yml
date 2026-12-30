@@ -1,0 +1,93 @@
+name: Publish product release
+run-name: Forge publication / ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      request_id:
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: product-release-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authorize publication
+        env:
+          RELEASE_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
+        run: |
+          test -n "$RELEASE_ACTOR"
+          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Verify revision and build
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          VERSION: ${{ inputs.version }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          python -m pip install build
+          python scripts/release_artifacts.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-products
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-provenance-${{ inputs.request_id }}
+          path: dist/forge-provenance.json
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-products
+          path: dist
+      - name: Publish without replacement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
+          VERSION: ${{ inputs.version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_ACTOR"
+          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
+          existing_tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')
+          test -z "$existing_tag"
+          existing_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')
+          test -z "$existing_release"
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title "v$VERSION" --draft
+          draft_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION) and .draft == true and .target_commitish == env.EXPECTED_SHA) | .id')
+          [[ "$draft_id" =~ ^[0-9]+$ ]]
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -F draft=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$EXPECTED_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id" --jq '.draft == false and .prerelease == false and .tag_name == ("v" + env.VERSION)' | grep -Fx true
