@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""Pushbutton hardware interface."""
+"""! @brief Pushbutton hardware interface.
+"""
 
 from abc import ABC, abstractmethod
 
@@ -10,20 +11,25 @@ from forge_platform.hardware.buttons.push_button_state import PushButtonState
 
 
 class PushButtonIf(ABC):
-    """Interface for a physical pushbutton."""
+    """! @brief Interface for a physical pushbutton.
+    """
 
     @abstractmethod
     def start(self) -> None:
-        """Begin monitoring the pushbutton."""
+        """! @brief Begin monitoring the pushbutton.
+        @param self Instance.
+        """
 
     @abstractmethod
     def stop(self) -> None:
-        """Stop monitoring the pushbutton."""
+        """! @brief Stop monitoring the pushbutton.
+        @param self Instance.
+        """
 
     @abstractmethod
     def get_state(self) -> PushButtonState:
-        """Return the current pushbutton state.
-
+        """! @brief Return the current pushbutton state.
+        @param self Instance.
         @return Current pressed or released state.
         """
 
@@ -32,7 +38,7 @@ class PushButtonIf(ABC):
         self,
         callback: PushButtonCallbackIf | None,
     ) -> None:
-        """Set or clear the callback object.
-
-        @param callback Event receiver, or ``None`` to disable notifications.
+        """! @brief Set or clear the callback object.
+        @param self Instance.
+        @param callback Event receiver, or None to disable notifications.
         """
