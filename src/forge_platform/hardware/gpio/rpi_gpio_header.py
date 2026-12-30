@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""! @brief Raspberry Pi GPIO header definitions.
-"""
+"""! @brief Raspberry Pi GPIO header definitions."""
 
 from __future__ import annotations
 
