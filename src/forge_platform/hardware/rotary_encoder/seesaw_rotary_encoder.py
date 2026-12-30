@@ -9,7 +9,7 @@ import logging
 import threading
 from collections.abc import Callable
 from time import sleep
-from typing import Any
+from typing import Any, cast
 
 import board
 from adafruit_seesaw import digitalio, rotaryio, seesaw
@@ -234,7 +234,7 @@ class SeesawRotaryEncoder(RotaryEncoderIf):
         if self._seesaw is None:
             raise RuntimeError("Rotary encoder is not initialized")
 
-        steps = self._seesaw.encoder_delta()
+        steps = cast(int, self._seesaw.encoder_delta())
 
         if steps == -ENCODER_POSITION_HALF_RANGE:
             LOGGER.debug(
