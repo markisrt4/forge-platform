@@ -1,0 +1,32 @@
+name: Native SDK qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - CMakeLists.txt
+      - 'cmake/**'
+      - 'include/**'
+      - 'native/**'
+      - 'tests/sdk/**'
+      - '.github/workflows/sdk-quality.yml'
+permissions:
+  contents: read
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B "${RUNNER_TEMP}/sdk" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build "${RUNNER_TEMP}/sdk" --parallel 2
+      - name: Test native and relocated SDK
+        run: ctest --test-dir "${RUNNER_TEMP}/sdk" --output-on-failure --no-tests=error
