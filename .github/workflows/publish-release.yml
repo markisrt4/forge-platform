@@ -21,6 +21,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Authorize publication
+        env:
+          RELEASE_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
+        run: |
+          test -n "$RELEASE_ACTOR"
+          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -62,14 +69,19 @@ jobs:
       - name: Publish without replacement
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ vars.FORGE_CI_ACTOR }}
           VERSION: ${{ inputs.version }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
+          test -n "$RELEASE_ACTOR"
+          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR"
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$GITHUB_REF" = refs/heads/main
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
           test -z "$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')"
+          test -z "$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')"
           (cd dist && sha256sum --check SHA256SUMS)
           gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title "v$VERSION" --draft
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
