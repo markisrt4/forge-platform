@@ -34,10 +34,22 @@ def main() -> None:
     subprocess.run([sys.executable, "-m", "build", "--outdir", str(dist)], check=True)
     sdk = f"forge-platform-sdk-{version}.tar.gz"
     subprocess.run(
-        ["git", "archive", "--format=tar.gz", f"--output={dist / sdk}",
-         f"--prefix=forge-platform-sdk-{version}/", revision,
-         "CMakeLists.txt", "cmake", "include", "native", "tests/sdk",
-         "LICENSE", "CHANGELOG.md", "docs/cpu/sdk.md"],
+        [
+            "git",
+            "archive",
+            "--format=tar.gz",
+            f"--output={dist / sdk}",
+            f"--prefix=forge-platform-sdk-{version}/",
+            revision,
+            "CMakeLists.txt",
+            "cmake",
+            "include",
+            "native",
+            "tests/sdk",
+            "LICENSE",
+            "CHANGELOG.md",
+            "docs/cpu/sdk.md",
+        ],
         check=True,
     )
     names = {
@@ -50,19 +62,28 @@ def main() -> None:
     artifacts = []
     for identifier, name in names.items():
         path = dist / name
-        artifacts.append({
-            "id": identifier, "file": name, "size": path.stat().st_size,
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-        })
+        artifacts.append(
+            {
+                "id": identifier,
+                "file": name,
+                "size": path.stat().st_size,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+        )
     (dist / "SHA256SUMS").write_text(
         "".join(f"{item['sha256']}  {item['file']}\n" for item in artifacts),
         encoding="ascii",
     )
     manifest = {
-        "schema_version": 1, "repository": os.environ["GITHUB_REPOSITORY"],
-        "version": version, "tag": f"v{version}", "revision": revision,
-        "workflow": "publish-release.yml", "run_id": int(os.environ["GITHUB_RUN_ID"]),
-        "request_id": request, "artifacts": artifacts,
+        "schema_version": 1,
+        "repository": os.environ["GITHUB_REPOSITORY"],
+        "version": version,
+        "tag": f"v{version}",
+        "revision": revision,
+        "workflow": "publish-release.yml",
+        "run_id": int(os.environ["GITHUB_RUN_ID"]),
+        "request_id": request,
+        "artifacts": artifacts,
     }
     (dist / "forge-provenance.json").write_text(
         json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8"
