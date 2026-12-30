@@ -1,0 +1,84 @@
+"""Verify release identity before exercising published distributions."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+def api(path: str) -> Any:
+    """Read GitHub release metadata."""
+    return json.loads(subprocess.check_output(["gh", "api", path], text=True))
+
+
+def require(condition: bool, message: str) -> None:
+    """Reject inconsistent publication evidence."""
+    if not condition:
+        raise ValueError(message)
+
+
+def main() -> None:
+    """Download and verify the exact publication inventory."""
+    repo = os.environ["GITHUB_REPOSITORY"]
+    version = os.environ["VERSION"]
+    revision = os.environ["EXPECTED_SHA"]
+    run_id = int(os.environ["PUBLICATION_RUN"])
+    release_id = int(os.environ["RELEASE_ID"])
+    digest = os.environ["PROVENANCE_SHA256"]
+    require(bool(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)), "Invalid version")
+    require(bool(re.fullmatch(r"[0-9a-f]{40}", revision)), "Invalid revision")
+    require(bool(re.fullmatch(r"[0-9a-f]{64}", digest)), "Invalid digest")
+    root = f"repos/{repo}"
+    tag = f"v{version}"
+    release = api(f"{root}/releases/{release_id}")
+    require(release["tag_name"] == tag and not release["draft"]
+            and not release["prerelease"], "Release mismatch")
+    require(api(f"{root}/commits/{tag}")["sha"] == revision, "Tag mismatch")
+    run = api(f"{root}/actions/runs/{run_id}")
+    require(run["head_sha"] == revision and run["conclusion"] == "success"
+            and run["run_attempt"] == 1 and run["path"] == ".github/workflows/publish-release.yml",
+            "Publication run mismatch")
+    names = {
+        "wheel": f"forge_platform-{version}-py3-none-any.whl",
+        "sdist": f"forge_platform-{version}.tar.gz",
+        "sdk-source": f"forge-platform-sdk-{version}.tar.gz",
+    }
+    expected = set(names.values()) | {"SHA256SUMS", "forge-provenance.json"}
+    assets = release["assets"]
+    require(len(assets) == len(expected) and {a["name"] for a in assets} == expected,
+            "Release inventory mismatch")
+    out = Path("verified")
+    out.mkdir()
+    subprocess.run(["gh", "release", "download", tag, "--repo", repo,
+                    "--dir", str(out)], check=True)
+    require({p.name for p in out.iterdir()} == expected, "Downloaded inventory mismatch")
+    raw = (out / "forge-provenance.json").read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == digest, "Provenance digest mismatch")
+    manifest = json.loads(raw)
+    require(manifest["schema_version"] == 1 and manifest["repository"] == repo
+            and manifest["version"] == version and manifest["tag"] == tag
+            and manifest["revision"] == revision and manifest["run_id"] == run_id
+            and manifest["workflow"] == "publish-release.yml", "Provenance mismatch")
+    require(run["display_title"] == "Forge publication / " + manifest["request_id"],
+            "Publication correlation mismatch")
+    records = manifest["artifacts"]
+    require(len(records) == len(names) and {a["id"]: a["file"] for a in records} == names,
+            "Manifest inventory mismatch")
+    checksums = []
+    for item in records:
+        path = out / item["file"]
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        require(actual == item["sha256"] and path.stat().st_size == item["size"],
+                "Artifact integrity mismatch")
+        checksums.append(f"{actual}  {path.name}")
+    require(sorted((out / "SHA256SUMS").read_text().splitlines()) == sorted(checksums),
+            "Checksum inventory mismatch")
+    require(api(f"{root}/releases/{release_id}")["assets"] == assets,
+            "Release changed during download")
+
+
+if __name__ == "__main__":
+    main()
