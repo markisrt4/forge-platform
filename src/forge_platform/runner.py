@@ -114,3 +114,21 @@ def run_probe(
         "status": "available" if process.returncode == 0 else "failed",
         "exit_code": process.returncode,
     }, data.decode(errors="replace")
+
+
+def run_command(
+    arguments: list[str], *, timeout: float = 5
+) -> subprocess.CompletedProcess[str]:
+    """! @brief Adapt bounded probes for command consumers.
+    @param arguments Executable followed by literal arguments.
+    @param timeout Deadline in seconds.
+    @return Exit status with combined diagnostics in stdout.
+    @exception OSError No exit status was obtained.
+    @exception subprocess.TimeoutExpired The deadline elapsed.
+    """
+    result, output = run_probe(arguments[0], arguments[1:], timeout)
+    if result.get("reason") == "timeout":
+        raise subprocess.TimeoutExpired(arguments, timeout)
+    if "exit_code" not in result:
+        raise OSError(result.get("reason", "execution_error"))
+    return subprocess.CompletedProcess(arguments, result["exit_code"], output, "")
