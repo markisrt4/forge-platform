@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
-"""Raspberry Pi GPIO pushbutton implementation."""
+"""! @brief Raspberry Pi GPIO pushbutton implementation.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ from forge_platform.hardware.gpio.gpio_pin import GpioPin
 
 
 class RpiGpioPushButton(PushButtonIf):
-    """Pushbutton connected to a Raspberry Pi GPIO input.
+    """! @brief Pushbutton connected to a Raspberry Pi GPIO input.
+
 
     The supplied GpioPin describes both the physical header position and
     corresponding BCM GPIO number.
@@ -34,17 +36,13 @@ class RpiGpioPushButton(PushButtonIf):
         active_low: bool = True,
         debounce_seconds: float = 0.05,
     ) -> None:
-        """Initialize the GPIO pushbutton.
-
-        Args:
-            gpio_pin: Raspberry Pi GPIO header pin description.
-            callback: Optional receiver for pressed and released events.
-            active_low: True when pressing the button connects GPIO to ground.
-            debounce_seconds: Time during which repeated transitions are ignored.
-
-        Raises:
-            ValueError: If gpio_pin does not describe a GPIO-capable pin.
-            ValueError: If debounce_seconds is negative.
+        """! @brief Initialize the GPIO pushbutton.
+        @param self Instance.
+        @param gpio_pin Raspberry Pi GPIO header pin description.
+        @param callback Optional receiver for pressed and released events.
+        @param active_low True when pressing connects GPIO to ground.
+        @param debounce_seconds Time during which repeated transitions are ignored.
+        @throws ValueError If the pin is not GPIO-capable or debounce is negative.
         """
         if not gpio_pin.is_gpio:
             raise ValueError(
@@ -64,11 +62,16 @@ class RpiGpioPushButton(PushButtonIf):
 
     @property
     def gpio_pin(self) -> GpioPin:
-        """Return the GPIO pin used by this pushbutton."""
+        """! @brief Return the GPIO pin used by this pushbutton.
+        @param self Instance.
+        @return GPIO pin description.
+        """
         return self._gpio_pin
 
     def start(self) -> None:
-        """Configure the GPIO input and begin monitoring button events."""
+        """! @brief Configure the GPIO input and begin monitoring button events.
+        @param self Instance.
+        """
         with self._lock:
             if self._button is not None:
                 return
@@ -90,7 +93,9 @@ class RpiGpioPushButton(PushButtonIf):
             self._button.when_released = self._handle_released
 
     def stop(self) -> None:
-        """Stop monitoring and release the GPIO resource."""
+        """! @brief Stop monitoring and release the GPIO resource.
+        @param self Instance.
+        """
         with self._lock:
             button = self._button
             self._button = None
@@ -103,10 +108,10 @@ class RpiGpioPushButton(PushButtonIf):
         button.close()
 
     def get_state(self) -> PushButtonState:
-        """Return the current physical state of the pushbutton.
-
-        Raises:
-            RuntimeError: If monitoring has not been started.
+        """! @brief Return the current physical state of the pushbutton.
+        @param self Instance.
+        @return Current pressed or released state.
+        @throws RuntimeError If monitoring has not been started.
         """
         with self._lock:
             button = self._button
@@ -123,12 +128,17 @@ class RpiGpioPushButton(PushButtonIf):
         self,
         callback: PushButtonCallbackIf | None,
     ) -> None:
-        """Set or clear the callback receiver."""
+        """! @brief Set or clear the callback receiver.
+        @param self Instance.
+        @param callback Optional event receiver.
+        """
         with self._lock:
             self._callback = callback
 
     def _handle_pressed(self) -> None:
-        """Forward a pressed event to the configured callback."""
+        """! @brief Forward a pressed event to the configured callback.
+        @param self Instance.
+        """
         with self._lock:
             callback = self._callback
 
@@ -136,7 +146,9 @@ class RpiGpioPushButton(PushButtonIf):
             callback.pressed()
 
     def _handle_released(self) -> None:
-        """Forward a released event to the configured callback."""
+        """! @brief Forward a released event to the configured callback.
+        @param self Instance.
+        """
         with self._lock:
             callback = self._callback
 
@@ -144,10 +156,16 @@ class RpiGpioPushButton(PushButtonIf):
             callback.released()
 
     def __enter__(self) -> RpiGpioPushButton:
-        """Start monitoring when entering a context."""
+        """! @brief Start monitoring when entering a context.
+        @param self Instance.
+        @return This pushbutton.
+        """
         self.start()
         return self
 
     def __exit__(self, *_: object) -> None:
-        """Stop monitoring when leaving a context."""
+        """! @brief Stop monitoring when leaving a context.
+        @param self Instance.
+        @param _ Context exit arguments.
+        """
         self.stop()
