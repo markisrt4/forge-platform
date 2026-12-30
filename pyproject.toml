@@ -42,7 +42,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-m 'not hardware' --strict-markers"
+addopts = "--strict-markers"
 markers = [
     "hardware: requires explicitly selected physical hardware",
     "integration: exercises interactions between components",
