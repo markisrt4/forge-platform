@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - pyproject.toml
       - CMakeLists.txt
       - 'cmake/**'
       - 'include/**'

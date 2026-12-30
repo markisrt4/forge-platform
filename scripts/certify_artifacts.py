@@ -95,8 +95,9 @@ def main() -> None:
         checksums.append(f"{actual}  {path.name}")
     require(sorted((out / "SHA256SUMS").read_text().splitlines()) == sorted(checksums),
             "Checksum inventory mismatch")
-    require(api(f"{root}/releases/{release_id}")["assets"] == assets,
+    require(api(f"{root}/releases/{release_id}") == release,
             "Release changed during download")
+    require(api(f"{root}/commits/{tag}")["sha"] == revision, "Tag changed during download")
 
 
 if __name__ == "__main__":

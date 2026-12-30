@@ -80,8 +80,14 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$GITHUB_REF" = refs/heads/main
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          test -z "$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')"
-          test -z "$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')"
+          existing_tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')
+          test -z "$existing_tag"
+          existing_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')
+          test -z "$existing_release"
           (cd dist && sha256sum --check SHA256SUMS)
           gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title "v$VERSION" --draft
-          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+          draft_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION) and .draft == true and .target_commitish == env.EXPECTED_SHA) | .id')
+          [[ "$draft_id" =~ ^[0-9]+$ ]]
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -F draft=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$EXPECTED_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id" --jq '.draft == false and .prerelease == false and .tag_name == ("v" + env.VERSION)' | grep -Fx true
