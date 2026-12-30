@@ -55,8 +55,11 @@ def test_acquisition_retry() -> None:
 def test_acquisition_timeout() -> None:
     provider = Mock()
     provider.read_fix.side_effect = RuntimeError("offline")
-    with patch(
-        "forge_platform.location.acquisition.time.monotonic",
-        side_effect=[0.0, 0.0, 1.0, 1.0],
-    ), pytest.raises(RuntimeError, match="timed out"):
+    with (
+        patch(
+            "forge_platform.location.acquisition.time.monotonic",
+            side_effect=[0.0, 0.0, 1.0, 1.0],
+        ),
+        pytest.raises(RuntimeError, match="timed out"),
+    ):
         acquire_location(provider, timeout_seconds=1.0)

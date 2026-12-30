@@ -4,8 +4,7 @@ import json
 from unittest.mock import patch
 
 import pytest
-from test_probes import EGL, VULKAN
-from test_qualification import evidence, transport
+from support.graphics import EGL, VULKAN, evidence, transport
 
 from forge_platform import capture, detect_graphics, load, plan_environment, qualify, select_profile
 from forge_platform.cli import main

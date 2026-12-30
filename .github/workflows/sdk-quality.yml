@@ -1,0 +1,48 @@
+name: Native SDK qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - CMakeLists.txt
+      - 'cmake/**'
+      - 'include/**'
+      - 'native/**'
+      - 'tests/sdk/**'
+      - '.github/workflows/sdk-quality.yml'
+permissions:
+  contents: read
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check SDK availability
+        id: sdk
+        run: |
+          if test -f CMakeLists.txt; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif test "$GITHUB_EVENT_NAME" = pull_request && python3 -c 'import pathlib,re; assert re.search(r"(?m)^version = \"0\\.2\\.0\"$", pathlib.Path("pyproject.toml").read_text())'; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Legacy 0.2.0 bootstrap PR; native SDK not yet present"
+          else
+            echo "::error::Native SDK required for release qualification"
+            exit 1
+          fi
+      - name: Configure
+        if: steps.sdk.outputs.available == 'true'
+        run: cmake -S . -B "${RUNNER_TEMP}/sdk" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build
+        if: steps.sdk.outputs.available == 'true'
+        run: cmake --build "${RUNNER_TEMP}/sdk" --parallel 2
+      - name: Test native and relocated SDK
+        if: steps.sdk.outputs.available == 'true'
+        run: ctest --test-dir "${RUNNER_TEMP}/sdk" --output-on-failure --no-tests=error

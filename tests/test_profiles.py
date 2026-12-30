@@ -2,7 +2,7 @@
 
 import unittest
 
-from test_probes import EGL, VULKAN
+from support.graphics import EGL, VULKAN
 
 from forge_platform.probes import parse_egl, parse_vulkan
 from forge_platform.profiles import select_profile

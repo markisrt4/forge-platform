@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 — Release preparation
+
+### CPU infrastructure (MAR-149)
+
+- Consolidated CPU inventory, topology, cache and process ABI discovery.
+  Legacy performance imports and schema v1 snapshots remain compatible.
+- Added ISA discovery, execution verification, isolated instruction probes,
+  compiler diagnostics and optional numerical-library introspection.
+- Added comparative CPU benchmarks with numerical checks, working-set and
+  matrix sweeps, interleaved trials and per-trial affinity checks.
+- Added the standalone C++17 `ForgePlatform::CPU` SDK with thread-specific
+  SVE and SME lengths, portable dispatch fallback and CMake profile v1.
+
+### Packaging and compatibility
+
+- The Python source distribution includes the native build inputs, SDK,
+  documentation and nested tests. The wheel remains Python-only.
+- The relocatable SDK installs its license, changelog and integration guide.
+  Consumers should request `find_package(ForgePlatform 0.3 CONFIG REQUIRED COMPONENTS CPU)`.
+  The same-minor compatibility policy remains in effect.
+- Separated benchmark planning from measurement without changing the Python
+  API, CLI, JSON schemas or ISA guards. Runtime dependencies remain empty.
+
+Maintainer qualification is pending.
+
 ## 0.2.0
 
 Initial shared graphics infrastructure release (MAR-144).

@@ -70,16 +70,15 @@ def test_transport_location() -> None:
 
 @pytest.mark.parametrize("body", [b"[]", b"invalid", b"\xff"])
 def test_invalid_response(body: bytes) -> None:
-    with patch(
-        "forge_platform.android.bridge.client.urlopen", return_value=io.BytesIO(body)
-    ), pytest.raises(RuntimeError):
+    with (
+        patch("forge_platform.android.bridge.client.urlopen", return_value=io.BytesIO(body)),
+        pytest.raises(RuntimeError),
+    ):
         AndroidSensorBridgeClient().read_location()
 
 
 def test_unavailable() -> None:
-    with patch(
-        "forge_platform.android.bridge.client.urlopen", side_effect=URLError("offline")
-    ):
+    with patch("forge_platform.android.bridge.client.urlopen", side_effect=URLError("offline")):
         client = AndroidSensorBridgeClient()
         assert not client.is_available
         with pytest.raises(RuntimeError):

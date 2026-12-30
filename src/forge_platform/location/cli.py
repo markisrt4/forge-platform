@@ -15,8 +15,9 @@ def add_location_commands(parser: argparse.ArgumentParser) -> None:
     action.add_argument("--json", action="store_true")
     action.add_argument("--include-coordinates", action="store_true")
     action.add_argument("--bridge-url", default="http://127.0.0.1:8766")
-    action.add_argument("--provider", choices=("gps", "network", "simulated_drive"),
-                        action="append")
+    action.add_argument(
+        "--provider", choices=("gps", "network", "simulated_drive"), action="append"
+    )
     action.add_argument("--max-age-ms", type=int, default=10000)
     action.add_argument("--max-accuracy-m", type=float, default=50.0)
     action.add_argument("--timeout", type=float, default=5.0)

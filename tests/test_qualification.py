@@ -7,45 +7,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from support.graphics import evidence, transport
 
 from forge_platform import qualify
 from forge_platform.cli import main
 from forge_platform.probes import run_probe
-from forge_platform.qualification import STAGES
 
 RUN = "forge_platform.qualification.run_probe"
-
-
-def evidence(stage="", status="qualified"):
-    return {
-        "schema_version": 1,
-        "api": "opengl",
-        "platform": "device",
-        "device": 0,
-        "observed_device": 0,
-        "devices": ["Adreno 840"],
-        "device_identity": "Adreno 840",
-        "client_extensions": "EGL_EXT_platform_device",
-        "requested_version": "3.3",
-        "major": 4,
-        "minor": 6,
-        "version": "4.6 Mesa",
-        "vendor": "Mesa",
-        "renderer": "zink Vulkan 1.4 (Adreno 840)",
-        "glsl": "4.60",
-        "passed": list(STAGES[: STAGES.index(stage)] if stage else STAGES),
-        "framebuffer": "0x8cd5",
-        "pixel": [64, 128, 191, 255],
-        "initialization_ms": 12.0,
-        "rendering_ms": 1.5,
-        "status": status,
-        "failure_stage": stage,
-        "reason": f"{stage} diagnostic" if stage else "",
-    }
-
-
-def transport(record):
-    return {"status": "available", "exit_code": 0}, json.dumps(record)
 
 
 @pytest.mark.parametrize(

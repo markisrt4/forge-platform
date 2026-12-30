@@ -36,3 +36,46 @@ provisioned native executable through the bounded diagnostic runner. The
 Python boundary validates the evidence and optionally observes the child
 through the existing performance backend. Neither snapshots nor selection
 launch the native workload.
+
+## CPU discovery and performance
+
+[CPU discovery](../cpu/README.md) owns identity, layout, cache and ISA
+contracts. CPU and performance share internal kernel readers. Performance
+imports the CPU layout records and calls only lightweight topology and
+affinity discovery. Its schema v1 and resource-bound calculations stay
+independent of extended inventory. CPU discovery has no performance
+imports. Consumers own workload selection, dispatch and CI allocation.
+
+Explicit `cpu.verify()` consumes passive evidence. ARM relies on the kernel
+process ABI. On x86-64 the shared bounded probe runner isolates CPUID and
+guarded XGETBV in an optional executable. Python validates the register
+record and applies ISA prerequisites. The separate native build target
+leaves the graphics build and installation defaults unchanged. Execution
+evidence does not establish numerical library use or workload qualification.
+
+The subsystem-independent `forge_platform.runner` owns bounded transport,
+process-group cleanup and observation. Graphics re-exports its existing
+symbols. CPU verification keeps x86 helper observations separate from
+process-visible flags. Explicit `cpu.probe()` runs isolated ARM instruction checks.
+The baseline helper dispatches a single mask-authorized operation per
+child. Python checks every lane against an independent reference.
+
+Compiler and library diagnostics are opt-in CPU operations. Both use
+the bounded runner. Compiler evidence belongs to the selected target,
+independently of the observer ABI. Numerical packages load only in
+short-lived diagnostic interpreters. Dispatch and thread-pool metadata
+describe those children. Workload utilization and acceptance require
+separate evidence from the application.
+
+Only the explicit [CPU comparison API](../cpu/comparisons.md) imports
+performance measurement services lazily. The performance benchmark
+schedules independent trials, and the bounded runner transports checked
+child timings. CPU discovery and ordinary performance sampling have no
+dependency on the benchmark executable. Acceleration profiles describe
+C target and per-object options for SDK consumers. The consuming project
+owns runtime dispatch and any acceptance thresholds.
+
+The [C++17 CPU SDK](../cpu/sdk.md) owns baseline native capability checks
+in `native/cpu.cpp`. The CPU helpers reuse that implementation. The SDK
+has no dependency on Python or the helper executables. Installed CMake
+profiles check compiler-target support separately from runtime eligibility.

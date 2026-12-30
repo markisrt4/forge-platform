@@ -2,9 +2,11 @@
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from pathlib import Path
 
+from . import cpu
 from .environment import plan_environment
 from .graphics import detect_graphics
 from .location.cli import add_location_commands, location_report
@@ -16,6 +18,41 @@ from .snapshot import capture, load
 from .system import detect_system
 
 
+def _benchmark_summary(report: cpu.CpuBenchmark) -> None:
+    """! @brief Print one line per implementation with comparable rates and skip reasons."""
+    policy = "interleaved" if report.interleaved else "grouped"
+    placement = report.requested_cpu if report.requested_cpu is not None else "inherited"
+    print(
+        f"{report.status}  {policy}  cpu={placement}  trials={report.repetitions}  passes={report.passes}"
+    )
+    print("workload     size     variant     median rate             CV      scalar")
+    for row in report.results:
+        label = f"{row.workload:<11} {row.size:>8} {row.variant:<11}"
+        if row.median_per_second is None:
+            if row.affinity_failures:
+                reasons = dict.fromkeys([row.reason, *(f.reason for f in row.affinity_failures)])
+                print(
+                    label,
+                    ", ".join(r for r in reasons if r),
+                    f"({len(row.elapsed_ns)}/{report.repetitions} completed)",
+                )
+            else:
+                print(label, row.reason or row.status)
+            continue
+        rate = f"{row.median_per_second:.4g} {row.unit}"
+        if row.median_ns_per_call is not None:
+            rate = f"{row.median_ns_per_call:.4g} ns/call"
+        cv = f"{row.relative_stddev:.1%}" if row.relative_stddev is not None else "-"
+        ratio = f"{row.speedup_vs_scalar:.2f}x" if row.speedup_vs_scalar is not None else "-"
+        info = ""
+        if row.openblas_threads:
+            counts = dict.fromkeys(str(n or "?") for n in row.openblas_threads)
+            info = " threads=" + ",".join(counts)
+        if row.vector_bytes:
+            info += f" VL={row.vector_bytes}B"
+        print(f"{label} {rate:<22} {cv:>7} {ratio:>8}{info}")
+
+
 def main() -> int:
     """! @brief Dispatch a platform command and print JSON or labelled fields.
     @return Zero on success, two for invalid input, three for unavailable, four for failure.
@@ -23,6 +60,58 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(prog="forge-platform")
     groups = parser.add_subparsers(dest="group", required=True)
+    cpu_group = groups.add_parser("cpu").add_subparsers(dest="command", required=True)
+    cpu_commands: dict[
+        str, Callable[[], cpu.CpuInventory | cpu.CpuLayout | cpu.CacheHierarchy | cpu.Capabilities]
+    ] = {
+        "detect": cpu.detect,
+        "topology": cpu.discover_topology,
+        "cache": cpu.discover_cache,
+        "capabilities": cpu.capabilities,
+    }
+    for name in cpu_commands:
+        cpu_group.add_parser(name).add_argument("--json", action="store_true")
+    for operation in ("verify", "probe"):
+        cpu_action = cpu_group.add_parser(operation)
+        if operation == "probe":
+            cpu_action.add_argument("--extended", action="store_true")
+        cpu_action.add_argument("--probe", default="forge-cpu-probe")
+        cpu_action.add_argument("--timeout", type=float, default=5)
+        cpu_action.add_argument("--json", action="store_true")
+    for operation in ("compiler", "libraries"):
+        cpu_action = cpu_group.add_parser(operation)
+        if operation == "compiler":
+            cpu_action.add_argument("--extended", action="store_true")
+            cpu_action.add_argument("--cc", default="cc")
+        cpu_action.add_argument("--timeout", type=float, default=10)
+        cpu_action.add_argument("--json", action="store_true")
+    bench = cpu_group.add_parser("benchmark")
+    bench.add_argument("--helper", default="forge-cpu-benchmark")
+    vectors = bench.add_mutually_exclusive_group()
+    vectors.add_argument("--size", type=int, default=262144)
+    vectors.add_argument("--sizes", type=int, nargs="+", help="ordered vector sizes in elements")
+    bench.add_argument("--cpu", type=int, help="pin benchmark children to one allowed CPU")
+    bench.add_argument("--interleaved", action="store_true")
+    bench.add_argument("--memcpy", action="store_true")
+    bench.add_argument("--cooldown-celsius", type=float)
+    bench.add_argument("--cooldown-seconds", type=float, default=30, help="shared cooldown budget")
+    bench.add_argument("--passes", type=int, default=32)
+    bench.add_argument("--warmups", type=int, default=3)
+    bench.add_argument("--repetitions", type=int, default=5)
+    bench.add_argument("--extended", action="store_true")
+    bench.add_argument("--openblas", action="store_true")
+    matrices = bench.add_mutually_exclusive_group()
+    matrices.add_argument("--matrix-size", type=int, default=64)
+    matrices.add_argument("--matrix-sizes", type=int, nargs="+")
+    bench.add_argument("--numpy", action="store_true")
+    plan_cpu = cpu_group.add_parser("profile")
+    plan_cpu.add_argument("--profile", choices=cpu.PROFILE_NAMES, default="portable")
+    plan_cpu.add_argument("--cc", default="cc")
+    plan_cpu.add_argument("--target")
+    for action_cpu in (bench, plan_cpu):
+        action_cpu.add_argument("--probe", default="forge-cpu-probe")
+        action_cpu.add_argument("--timeout", type=float, default=10)
+        action_cpu.add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -66,6 +155,72 @@ def main() -> int:
     try:
         if args.group == "location":
             report, exit_code = location_report(args)
+        elif args.group == "cpu" and args.command in (
+            "probe",
+            "verify",
+            "compiler",
+            "libraries",
+            "benchmark",
+            "profile",
+        ):
+            diagnostic: (
+                cpu.InstructionReport
+                | cpu.Verification
+                | cpu.CompilerReport
+                | cpu.LibraryReport
+                | cpu.CpuBenchmark
+                | cpu.AccelerationProfile
+            )
+            if args.command == "benchmark":
+                diagnostic = cpu.benchmark(
+                    helper=args.helper,
+                    probe=args.probe,
+                    size=args.size,
+                    passes=args.passes,
+                    warmups=args.warmups,
+                    repetitions=args.repetitions,
+                    numpy=args.numpy,
+                    extended=args.extended,
+                    openblas=args.openblas,
+                    matrix_size=args.matrix_size,
+                    sizes=tuple(args.sizes) if args.sizes else None,
+                    matrix_sizes=tuple(args.matrix_sizes) if args.matrix_sizes else None,
+                    cpu=args.cpu,
+                    interleaved=args.interleaved,
+                    memcpy=args.memcpy,
+                    cooldown_celsius=args.cooldown_celsius,
+                    cooldown_seconds=args.cooldown_seconds,
+                    timeout=args.timeout,
+                )
+                if not args.json:
+                    _benchmark_summary(diagnostic)
+                    return {"unavailable": 3, "failed": 4}.get(diagnostic.status, 0)
+            elif args.command == "profile":
+                diagnostic = cpu.profile(
+                    args.profile,
+                    cc=args.cc,
+                    target=args.target,
+                    probe=args.probe,
+                    timeout=args.timeout,
+                )
+            elif args.command == "probe":
+                diagnostic = cpu.probe(
+                    extended=args.extended, helper=args.probe, timeout=args.timeout
+                )
+            elif args.command == "verify":
+                diagnostic = cpu.verify(probe=args.probe, timeout=args.timeout)
+            elif args.command == "compiler":
+                diagnostic = cpu.compiler(args.cc, extended=args.extended, timeout=args.timeout)
+            else:
+                diagnostic = cpu.libraries(timeout=args.timeout)
+            report = {"schema_version": 1, "command": args.command, **asdict(diagnostic)}
+            exit_code = {"unavailable": 3, "failed": 4}.get(diagnostic.status, 0)
+        elif args.group == "cpu":
+            report = {
+                "schema_version": 1,
+                "command": args.command,
+                **asdict(cpu_commands[args.command]()),
+            }
         elif args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
             selection = select_profile(

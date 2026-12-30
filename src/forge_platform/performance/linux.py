@@ -6,8 +6,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 
+from ..cpu.layout import observer_affinity
 from . import cgroups, discovery, qualcomm, tree
-from .counters import _nonnegative, _read, cpu_list
+from .counters import _nonnegative, _read
 from .models import (
     ALL_CATEGORIES,
     CATEGORIES,
@@ -70,14 +71,7 @@ class LinuxPerformanceBackend:
         @return CPU counters and availability.
         """
         logical_count = os.cpu_count()
-        try:
-            affinity = tuple(sorted(os.sched_getaffinity(0))) or None
-        except (OSError, AttributeError):
-            affinity = None
-        if affinity is None:
-            for row in (_read(self.proc_root / "self/status") or "").splitlines():
-                if row.startswith("Cpus_allowed_list:"):
-                    affinity = cpu_list(row.partition(":")[2])
+        affinity = observer_affinity(self.proc_root)
         affinity_count = len(affinity) if affinity else None
         text = _read(self.proc_root / "stat")
         status: Availability

@@ -4,8 +4,7 @@ import json
 from unittest.mock import patch
 
 import pytest
-from test_probes import EGL
-from test_qualification import evidence, transport
+from support.graphics import EGL, evidence, transport
 
 from forge_platform import load_qualification, qualify, select_profile
 from forge_platform.probes import parse_egl

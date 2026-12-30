@@ -18,8 +18,9 @@ def test_cli_privacy(include: bool, capsys: pytest.CaptureFixture[str]) -> None:
     argv = ["forge-platform", "location", "acquire", "--json"]
     if include:
         argv.append("--include-coordinates")
-    with patch("sys.argv", argv), patch(
-        "forge_platform.location.cli.acquire_location", return_value=FIX
+    with (
+        patch("sys.argv", argv),
+        patch("forge_platform.location.cli.acquire_location", return_value=FIX),
     ):
         assert main() == 0
     report = json.loads(capsys.readouterr().out)
@@ -29,8 +30,9 @@ def test_cli_privacy(include: bool, capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_cli_unavailable(capsys: pytest.CaptureFixture[str]) -> None:
-    with patch("sys.argv", ["forge-platform", "location", "acquire", "--json"]), patch(
-        "forge_platform.location.cli.acquire_location", side_effect=RuntimeError("offline")
+    with (
+        patch("sys.argv", ["forge-platform", "location", "acquire", "--json"]),
+        patch("forge_platform.location.cli.acquire_location", side_effect=RuntimeError("offline")),
     ):
         assert main() == 3
     assert json.loads(capsys.readouterr().out)["status"] == "unavailable"
