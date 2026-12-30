@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Mark G. Russell
 # SPDX-License-Identifier: MIT
 
+"""! @brief Raspberry Pi GPIO header definitions.
+"""
+
 from __future__ import annotations
 
 from forge_platform.hardware.gpio.gpio_pin import GpioPin
 
 
 class RpiGpioHeader:
-    """
-    Raspberry Pi 40-pin GPIO header mapping.
+    """! @brief Raspberry Pi 40-pin GPIO header mapping.
 
     Physical header pin numbers are used as the primary key.
     """
@@ -62,8 +64,10 @@ class RpiGpioHeader:
 
     @classmethod
     def by_physical_pin(cls, physical_pin: int) -> GpioPin:
-        """
-        Return pin information by physical header pin number.
+        """! @brief Return pin information by physical header pin number.
+        @param cls Instance.
+        @param physical_pin Physical header pin number.
+        @return Pin information.
         """
         try:
             return cls._pins[physical_pin]
@@ -72,8 +76,10 @@ class RpiGpioHeader:
 
     @classmethod
     def by_bcm(cls, bcm: int) -> GpioPin:
-        """
-        Return pin information by BCM GPIO number.
+        """! @brief Return pin information by BCM GPIO number.
+        @param cls Instance.
+        @param bcm BCM GPIO number.
+        @return Pin information.
         """
         try:
             return cls._bcm_lookup[bcm]
@@ -82,8 +88,10 @@ class RpiGpioHeader:
 
     @classmethod
     def bcm_from_physical_pin(cls, physical_pin: int) -> int:
-        """
-        Convert a physical header pin number to a BCM GPIO number.
+        """! @brief Convert a physical header pin number to a BCM GPIO number.
+        @param cls Instance.
+        @param physical_pin Physical header pin number.
+        @return BCM GPIO number.
         """
         pin = cls.by_physical_pin(physical_pin)
 
@@ -94,28 +102,34 @@ class RpiGpioHeader:
 
     @classmethod
     def physical_pin_from_bcm(cls, bcm: int) -> int:
-        """
-        Convert a BCM GPIO number to a physical header pin number.
+        """! @brief Convert a BCM GPIO number to a physical header pin number.
+        @param cls Instance.
+        @param bcm BCM GPIO number.
+        @return Physical header pin number.
         """
         return cls.by_bcm(bcm).physical_pin
 
     @classmethod
     def is_gpio_pin(cls, physical_pin: int) -> bool:
-        """
-        Return whether a physical header pin is a GPIO pin.
+        """! @brief Return whether a physical header pin is a GPIO pin.
+        @param cls Instance.
+        @param physical_pin Physical header pin number.
+        @return True if the pin maps to BCM GPIO.
         """
         return cls.by_physical_pin(physical_pin).is_gpio
 
     @classmethod
     def all_pins(cls) -> list[GpioPin]:
-        """
-        Return all header pins.
+        """! @brief Return all header pins.
+        @param cls Instance.
+        @return All header pins in physical order.
         """
         return list(cls._pins.values())
 
     @classmethod
     def all_gpio_pins(cls) -> list[GpioPin]:
-        """
-        Return only pins with BCM GPIO numbers.
+        """! @brief Return only pins with BCM GPIO numbers.
+        @param cls Instance.
+        @return GPIO-capable header pins.
         """
         return [pin for pin in cls._pins.values() if pin.is_gpio]
