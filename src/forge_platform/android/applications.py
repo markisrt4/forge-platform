@@ -23,7 +23,7 @@ def installed(package: str, serial: str | None = None) -> bool:
     """! @brief Query the selected device without starting an activity."""
     if not valid_package(package):
         raise ValueError("Invalid Android package")
-    output = shell(serial, "pm", "path", package)
+    output = shell(serial, "pm", "path", package, include_error=True)
     return any(line.startswith("package:") for line in output.splitlines())
 
 
