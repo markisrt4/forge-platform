@@ -21,6 +21,8 @@ class AndroidLocationProvider:
             horizontal_accuracy_m=sample.horizontal_accuracy_m,
             timestamp_ms=sample.timestamp_ms,
             age_ms=sample.age_ms,
+            speed_mps=sample.speed_mps,
+            bearing_deg=sample.bearing_deg,
             provider=sample.provider,
             permission_granted=sample.permission_granted,
             available=sample.available,

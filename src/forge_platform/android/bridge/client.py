@@ -3,9 +3,12 @@
 
 import json
 import math
+from collections.abc import Iterator
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
+from ..sensors import AndroidImuSample
+from .imu import decode_imu
 from .location import AndroidLocationSample, decode_location
 
 
@@ -31,6 +34,35 @@ class AndroidSensorBridgeClient:
     def read_location(self) -> AndroidLocationSample:
         """Read a location snapshot without applying application fix policy."""
         return decode_location(self._get_json("/location"))
+
+    def read_imu(self) -> AndroidImuSample:
+        """! @brief Read one diagnostic IMU snapshot."""
+        return decode_imu(self._get_json("/imu"))
+
+    def stream_imu(self) -> Iterator[AndroidImuSample]:
+        """! @brief Yield IMU samples from the bridge's persistent NDJSON stream."""
+        try:
+            with urlopen(
+                self._base_url + "/stream/imu",
+                timeout=self._timeout_seconds,
+            ) as response:
+                for raw_line in response:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        payload = json.loads(line)
+                    except ValueError as exc:
+                        raise RuntimeError(
+                            f"Android sensor bridge returned invalid stream JSON: {exc}"
+                        ) from exc
+                    if not isinstance(payload, dict):
+                        raise RuntimeError(
+                            "Android sensor bridge stream returned a non-object JSON value"
+                        )
+                    yield decode_imu(payload)
+        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+            raise RuntimeError(f"Android sensor bridge stream failed: {exc}") from exc
 
     def _get_json(self, path: str) -> dict[str, object]:
         try:

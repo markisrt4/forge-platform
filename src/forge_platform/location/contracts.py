@@ -16,6 +16,8 @@ class LocationFix:
     available: bool | None
     altitude_m: float | None = None
     altitude_reference: Literal["ellipsoid", "msl", "unknown"] = "unknown"
+    speed_mps: float | None = None
+    bearing_deg: float | None = None
 
 
 class LocationProvider(Protocol):
