@@ -17,7 +17,7 @@ def test_private_directory(tmp_path: Path) -> None:
 
 
 def test_exception_cleanup(tmp_path: Path) -> None:
-    with pytest.raises(ValueError), private_directory(tmp_path) as stage:
+    with pytest.raises(ValueError), private_directory(tmp_path):
         raise ValueError("failed transaction")
     assert not list(tmp_path.iterdir())
 
