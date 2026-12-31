@@ -13,6 +13,7 @@ from .inventory import (
     CpuInventory,
     CpuLayout,
     HardwareLimits,
+    IdentityState,
     detect,
     discover_topology,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "ExecutionFeature",
     "FrequencyPolicy",
     "HardwareLimits",
+    "IdentityState",
     "InstructionReport",
     "InstructionResult",
     "Library",
