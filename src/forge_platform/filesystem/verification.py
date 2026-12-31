@@ -97,7 +97,6 @@ def _no_replace(root: Path) -> bool:
     return not source.exists() and target.read_bytes() == b"new"
 
 
-
 def _copy(root: Path) -> bool:
     source, target = root / "source", root / "target"
     source.write_bytes(b"forge")
@@ -220,7 +219,5 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
             )
         else:
             status: Status = "available" if passed else "failed"
-            evidence.append(
-                CapabilityEvidence("hard_link", "probe", status, mechanism="libc.link")
-            )
+            evidence.append(CapabilityEvidence("hard_link", "probe", status, mechanism="libc.link"))
     return FilesystemCapabilities(str(path), tuple(evidence))
