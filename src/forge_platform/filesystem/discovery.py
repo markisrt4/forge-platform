@@ -106,9 +106,11 @@ def runtime_capabilities(path: Path) -> FilesystemCapabilities:
         ("permission_control", "chmod"),
     )
     evidence = tuple(
-        CapabilityEvidence(operation, "runtime", "available")
+        CapabilityEvidence(operation, "runtime", "available", mechanism=f"os.{api}")
         if callable(getattr(os, api, None))
-        else CapabilityEvidence(operation, "runtime", "unavailable", "api_missing")
+        else CapabilityEvidence(
+            operation, "runtime", "unavailable", "api_missing", mechanism=f"os.{api}"
+        )
         for operation, api in operations
     )
     return FilesystemCapabilities(str(path), evidence)
