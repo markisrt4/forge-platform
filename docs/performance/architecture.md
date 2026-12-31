@@ -224,8 +224,50 @@ Polling waits at most half a second or the remaining budget, whichever is less.
 Sampling time also consumes the budget. Optional clock and sleep functions
 support deterministic tests. No governor, affinity or thermal policy is changed.
 
-These primitives do not yet provide external workload orchestration or
-automatic invalid-trial recovery.
+### External comparative workloads
+
+```python
+from forge_platform.performance import BenchmarkConfig
+from forge_platform.performance.adapters import WorkloadAdapter
+from forge_platform.performance.comparative import compare_workloads
+
+values = tuple(range(4096))
+expected = 8386560
+config = BenchmarkConfig(warmups=1, units_per_run=len(values),
+                         categories=("process", "thermal"))
+adapters = (
+    WorkloadAdapter("sum", "builtin", "items", config,
+                    lambda: sum(values), lambda: sum(values) == expected),
+    WorkloadAdapter("sum", "generator", "items", config,
+                    lambda: sum(x for x in values),
+                    lambda: sum(x for x in values) == expected),
+)
+report = compare_workloads(adapters, repetitions=5, max_retries=2)
+```
+
+The caller owns workload preparation, cleanup, equivalent work units and
+numerical checks. Checks run before measurement, not after; callers must
+provide any additional post-execution validation their workload requires.
+Each scheduled attempt uses one measured repetition and the configured
+warmups. Variants must share workload identity, units, configuration,
+execution form and requested CPU. The adapter does not pin any thread.
+A requested CPU requires a caller-supplied confirmation callback reporting
+placement for that attempt, not a cached observation. Boundary affinity
+does not establish continuous residency.
+
+Comparative report schema 2 retains ordered accepted and rejected attempts.
+Only rows with a null reason are accepted. The first accepted observer
+affinity becomes the comparison reference. Optional replacement attempts
+are appended to the schedule for transient affinity and online-mask
+rejections, within one shared max_retries budget (default zero).
+Numerical mismatches, execution failures and unconfirmed placement are
+not retried. Cooldown rejections are not retried; their false parity field
+means no successful check was recorded, not a demonstrated mismatch.
+Complete means every variant has the requested accepted sample count.
+Consumers must not calculate qualified speedups from incomplete reports.
+The report does not calculate aggregate rates. Unexpected callback
+exceptions and failed subprocess warmups can propagate to the caller.
+The existing CPU benchmark JSON v1 and its recovery semantics are unchanged.
 
 ## Installation and adapter contract
 
@@ -259,6 +301,6 @@ bash scripts/install_forge_ci.sh
 ci/forge quality --profile full --display advanced
 ```
 
-The installer pins the qualified Forge CI 0.12.6 source revision. Local quality
+The installer pins the qualified Forge CI 0.12.12 release. Local quality
 runs enable automatic corrections; hosted checks are read-only. Deployment files
 are outside the managed runtime scope.
