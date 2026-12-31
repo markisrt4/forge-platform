@@ -12,9 +12,7 @@ def test_runtime_and_probe_evidence_remain_distinct() -> None:
         path="/example",
         evidence=(
             CapabilityEvidence("hard_link", "runtime", "unavailable", "api_missing"),
-            CapabilityEvidence(
-                "hard_link", "probe", "failed", "permission_denied", errno.EACCES
-            ),
+            CapabilityEvidence("hard_link", "probe", "failed", "permission_denied", errno.EACCES),
         ),
     )
     payload = report.to_dict()
@@ -47,7 +45,5 @@ def test_runtime_and_probe_evidence_remain_distinct() -> None:
 def test_unverified_is_not_unsupported() -> None:
     """An untested operation must not be represented as unsupported."""
     unknown = CapabilityEvidence("file_lock", "probe", "unverified", "not_tested")
-    unsupported = CapabilityEvidence(
-        "file_lock", "probe", "unsupported", "unsupported_operation"
-    )
+    unsupported = CapabilityEvidence("file_lock", "probe", "unsupported", "unsupported_operation")
     assert unknown.status != unsupported.status
