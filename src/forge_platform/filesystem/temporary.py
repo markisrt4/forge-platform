@@ -1,6 +1,7 @@
 """! @brief Private temporary directories and destination-local staging."""
 
 import errno
+import os
 import shutil
 import stat
 import tempfile
@@ -20,14 +21,15 @@ def private_directory(parent: Path | None = None) -> Iterator[Path]:
     try:
         yield path
     finally:
+        current: os.stat_result | None
         try:
             current = path.lstat()
         except FileNotFoundError:
             current = None
         if current is not None:
-            if (
-                not stat.S_ISDIR(current.st_mode)
-                or (current.st_dev, current.st_ino) != (original.st_dev, original.st_ino)
+            if not stat.S_ISDIR(current.st_mode) or (current.st_dev, current.st_ino) != (
+                original.st_dev,
+                original.st_ino,
             ):
                 raise OSError(errno.ESTALE, "Temporary directory identity changed", str(path))
             shutil.rmtree(path)
