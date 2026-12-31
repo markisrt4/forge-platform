@@ -81,7 +81,11 @@ def _packages(inventory: CpuInventory, layout: CpuTopology) -> str:
 
 
 def deployment_identity(inventory: CpuInventory, layout: CpuTopology) -> DeploymentIdentity:
-    """! @brief Canonicalize inventory joined to the full present CPU topology."""
+    """! @brief Canonicalize inventory joined to the full present CPU topology.
+    @param inventory Kernel-visible processor inventory and guest evidence.
+    @param layout CPU topology including all present processors.
+    @return Deployment identity with a fingerprint only for complete evidence.
+    """
     if not inventory.processors:
         return DeploymentIdentity(IdentityState.UNAVAILABLE)
     try:
@@ -96,7 +100,12 @@ def deployment_identity(inventory: CpuInventory, layout: CpuTopology) -> Deploym
 def discover_identity(
     proc: Path = Path("/proc"), sys: Path = Path("/sys"), *, machine: str | None = None
 ) -> DeploymentIdentity:
-    """! @brief Read kernel-visible evidence without sampling instruction support."""
+    """! @brief Read kernel-visible evidence without sampling instruction support.
+    @param proc Procfs root directory.
+    @param sys Sysfs root directory.
+    @param machine Optional machine architecture override.
+    @return Deployment identity with completeness state and canonical fingerprint.
+    """
     inventory = detect(proc, machine=machine)
     if (_read(sys / "hypervisor/type") or "").strip():
         inventory = CpuInventory(inventory.architecture, inventory.processors, inventory.abi, True)
