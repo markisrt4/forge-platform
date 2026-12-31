@@ -79,3 +79,11 @@ The [C++17 CPU SDK](../cpu/sdk.md) owns baseline native capability checks
 in `native/cpu.cpp`. The CPU helpers reuse that implementation. The SDK
 has no dependency on Python or the helper executables. Installed CMake
 profiles check compiler-target support separately from runtime eligibility.
+
+## Filesystem services
+
+The [filesystem subsystem](../filesystem/README.md) owns path-scoped discovery,
+explicit verification and shared filesystem operation mechanisms. Passive
+inventory never creates probe files. Active verification uses private staging
+beneath the requested path. Consumers retain content validation, transaction
+policy and authorization. Forge CI bootstrap remains independent.
