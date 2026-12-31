@@ -8,7 +8,12 @@ from pathlib import Path
 
 from . import cpu
 from .environment import plan_environment
-from .filesystem.discovery import discover_mount, read_mounts, runtime_capabilities, storage_capacity
+from .filesystem.discovery import (
+    discover_mount,
+    read_mounts,
+    runtime_capabilities,
+    storage_capacity,
+)
 from .filesystem.verification import verify_filesystem
 from .graphics import detect_graphics
 from .probes import verify_graphics
@@ -238,7 +243,8 @@ def main() -> int:
             if args.command == "verify":
                 verified = verify_filesystem(path)
                 filesystem_report["evidence"] = [
-                    asdict(item) for item in (*runtime_capabilities(path).evidence, *verified.evidence)
+                    asdict(item)
+                    for item in (*runtime_capabilities(path).evidence, *verified.evidence)
                 ]
                 available = any(item.status == "available" for item in verified.evidence)
                 complete = all(item.status == "available" for item in verified.evidence)
