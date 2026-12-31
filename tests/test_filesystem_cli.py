@@ -12,7 +12,10 @@ from forge_platform.filesystem.contracts import CapabilityEvidence, FilesystemCa
 
 @pytest.mark.parametrize("command", ["detect", "capabilities"])
 def test_passive(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
 ) -> None:
     def unexpected(path: Path) -> FilesystemCapabilities:
         pytest.fail("Passive discovery invoked active verification")
