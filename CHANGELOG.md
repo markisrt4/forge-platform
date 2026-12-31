@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — Filesystem infrastructure
 
 ### Filesystem infrastructure
 
@@ -10,7 +10,13 @@
   no-replace publication, explicit link/copy fallback and advisory locking.
 - Added filesystem CLI commands and contention and recovery regression tests.
 - Qualified Termux private F2FS storage, including isolated wheel installation.
-  Ubuntu qualification remains pending. See the [filesystem guide](docs/filesystem/README.md).
+- Qualified Debian 13.8 ext4 storage and isolated wheel installation; all ten
+  filesystem operations available. Both platforms passed 385 tests and all
+  15 quality gates before release version preparation.
+- Updated the native SDK package version to 0.4.0, retaining same-minor
+  compatibility and the CPU profile v1 contract.
+
+See the [filesystem guide](docs/filesystem/README.md).
 
 ## 0.3.0 — Release preparation
 
