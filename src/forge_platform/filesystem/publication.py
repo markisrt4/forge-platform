@@ -13,7 +13,7 @@ def publish_no_replace(source: Path, destination: Path) -> None:
     """! @brief Atomically rename an entry without replacing an existing destination.
     @param source Prepared entry beneath a trusted parent.
     @param destination Unoccupied entry on the same filesystem.
-    @return None. Native errors propagate; no non-atomic fallback is attempted.
+    @note Native errors propagate; no non-atomic fallback is attempted.
     """
     rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
     if rename is None:
@@ -26,8 +26,11 @@ def publish_no_replace(source: Path, destination: Path) -> None:
         ctypes.c_uint,
     ]
     rename.restype = ctypes.c_int
-    if rename(
-        _AT_FDCWD, os.fsencode(source), _AT_FDCWD, os.fsencode(destination), _RENAME_NOREPLACE
-    ) != 0:
+    if (
+        rename(
+            _AT_FDCWD, os.fsencode(source), _AT_FDCWD, os.fsencode(destination), _RENAME_NOREPLACE
+        )
+        != 0
+    ):
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), str(source), None, str(destination))
