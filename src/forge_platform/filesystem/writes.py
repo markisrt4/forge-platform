@@ -31,7 +31,7 @@ def exclusive_create(
     @param data Content to write.
     @param mode Requested creation permissions, restricted by umask.
     @param durable Request file and parent directory synchronization.
-    @return None. Write failures may leave a partially written new file.
+    @note Write failures may leave a partially written new file.
     """
     _write(destination, data, mode, durable)
     if durable:
@@ -46,7 +46,7 @@ def atomic_write(
     @param data Replacement content.
     @param mode Requested new file permissions, restricted by umask.
     @param durable Request file and directory synchronization.
-    @return None. Synchronization failure after replacement does not undo publication.
+    @note Synchronization failure after replacement does not undo publication.
     """
     destination = destination.absolute()
     with destination_stage(destination) as stage:
