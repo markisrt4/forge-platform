@@ -8,6 +8,8 @@ from pathlib import Path
 
 from . import cpu
 from .environment import plan_environment
+from .filesystem.discovery import discover_mount, read_mounts, runtime_capabilities, storage_capacity
+from .filesystem.verification import verify_filesystem
 from .graphics import detect_graphics
 from .probes import verify_graphics
 from .profiles import APIS, PROFILES, select_profile
@@ -111,6 +113,11 @@ def main() -> int:
         action_cpu.add_argument("--probe", default="forge-cpu-probe")
         action_cpu.add_argument("--timeout", type=float, default=10)
         action_cpu.add_argument("--json", action="store_true")
+    filesystem = groups.add_parser("filesystem").add_subparsers(dest="command", required=True)
+    for name in ("detect", "capabilities", "verify"):
+        action = filesystem.add_parser(name)
+        action.add_argument("--path", type=Path, default=Path.cwd())
+        action.add_argument("--json", action="store_true")
     for name in ("system", "graphics"):
         group = groups.add_parser(name)
         commands = group.add_subparsers(dest="command", required=True)
@@ -217,6 +224,29 @@ def main() -> int:
                 "command": args.command,
                 **asdict(cpu_commands[args.command]()),
             }
+        elif args.group == "filesystem":
+            path = args.path.resolve(strict=True)
+            if not path.is_dir():
+                raise ValueError("Filesystem path must be an existing directory")
+            mount = discover_mount(path, read_mounts())
+            filesystem_report = runtime_capabilities(path).to_dict()
+            filesystem_report.update(
+                command=args.command,
+                mount=asdict(mount) if mount is not None else None,
+                storage=storage_capacity(path),
+            )
+            if args.command == "verify":
+                verified = verify_filesystem(path)
+                filesystem_report["evidence"] = [
+                    asdict(item) for item in (*runtime_capabilities(path).evidence, *verified.evidence)
+                ]
+                available = any(item.status == "available" for item in verified.evidence)
+                complete = all(item.status == "available" for item in verified.evidence)
+                filesystem_report["status"] = (
+                    "available" if complete else "partial" if available else "failed"
+                )
+                exit_code = 0 if available else 4
+            report = filesystem_report
         elif args.command in ("profile", "env"):
             evidence = load(args.snapshot)["verification"] if args.snapshot else verify_graphics()
             selection = select_profile(
