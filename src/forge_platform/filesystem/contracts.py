@@ -50,7 +50,10 @@ class FilesystemCapabilities:
     evidence: tuple[CapabilityEvidence, ...]
 
     def to_dict(self) -> dict[str, object]:
-        """! @brief Return a versioned JSON-compatible representation."""
+        """! @brief Return a versioned JSON-compatible representation.
+        @param self Filesystem capability report.
+        @return Versioned report containing the path and evidence records.
+        """
         return {
             "schema_version": SCHEMA_VERSION,
             "path": self.path,
