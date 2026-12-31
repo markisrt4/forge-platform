@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import shutil
+from typing import Any
 
 from ..sensors import Vector3
 from .command import read_json
@@ -49,7 +50,7 @@ class TermuxSensorClient:
 
         return Vector3(float(values[0]), float(values[1]), float(values[2]))
 
-    def _run(self, command: list[str]) -> dict:
+    def _run(self, command: list[str]) -> dict[str, Any]:
         if not self.is_available:
             raise RuntimeError(
                 "termux-sensor is not available; install Termux:API and the termux-api package"
