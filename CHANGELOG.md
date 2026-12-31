@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — Shared comparative benchmarking
+
+- Commonized trial scheduling, placement validation, thermal cooldown and boundary evidence.
+- Added external workload adapters and interleaved comparative measurements.
+- Added bounded recovery for transient affinity failures, retaining rejected attempts.
+- Preserved existing CPU benchmark interfaces and native CPU profile v1 contract.
+- Qualified 418 regression tests and all 15 quality stages on Termux at the feature baseline.
+- Qualified native CPU benchmark regression and ten accepted external callable trials on Termux.
+- Cross-platform and downstream MathForge qualification remain pending.
+
 ## 0.4.0 — Filesystem infrastructure
 
 ### Filesystem infrastructure
