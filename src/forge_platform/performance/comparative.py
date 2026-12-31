@@ -104,13 +104,17 @@ def compare_workloads(
             accepted[index] += 1
         elif result.reason == "numerical_mismatch":
             failed.add(index)
-        elif result.reason in (
-            "affinity_changed",
-            "affinity_unavailable",
-            "cpu_offline",
-            "cpu_not_allowed",
-            "no_online_allowed_cpu",
-        ) and retries_used < max_retries:
+        elif (
+            result.reason
+            in (
+                "affinity_changed",
+                "affinity_unavailable",
+                "cpu_offline",
+                "cpu_not_allowed",
+                "no_online_allowed_cpu",
+            )
+            and retries_used < max_retries
+        ):
             schedule.append(index)
             retries_used += 1
         else:
