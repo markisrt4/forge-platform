@@ -1,3 +1,4 @@
+#include <forge_platform/identity.hpp>
 #include <forge_platform/cpu.hpp>
 namespace cpu = forge::platform::cpu;
 static_assert(cpu::schema_version == 1);
@@ -6,6 +7,8 @@ static int baseline(const int* x) { return x[0] + x[8]; }
 extern int accelerated(const int*);
 #endif
 int main() {
+    auto id = cpu::deployment_identity(cpu::discover_identity());
+    if ((id.state == cpu::IdentityState::complete) != !id.fingerprint.empty()) return 2;
     int values[16] = {1};
     auto fn = baseline;
 #ifdef FORGE_PLATFORM_BUILT_AVX2

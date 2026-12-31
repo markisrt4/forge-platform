@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 — Native CPU identity (unreleased)
+
+- Added read-only processor and topology discovery to ForgePlatform::CPU.
+- Added Python x86 identifiers and shared cpu-v1 deployment fingerprints.
+- Added shared synthetic vectors and installed and relocated SDK consumer coverage.
+
 ## 0.4.1 — Shared comparative benchmarking
 
 - Commonized trial scheduling, placement validation, thermal cooldown and boundary evidence.

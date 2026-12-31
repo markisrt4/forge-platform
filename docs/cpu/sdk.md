@@ -1,6 +1,6 @@
 # Forge Platform CPU SDK
 
-The C++17 SDK ships a position-independent static archive, public header
+The C++17 SDK ships a position-independent static archive, public headers
 and relocatable CMake package. It has no Python, graphics, benchmark or
 numerical-library dependency. The native instruction and benchmark helpers
 compile the same baseline implementation from `native/cpu.cpp`.
@@ -15,7 +15,7 @@ namespace export and same-minor version compatibility.
 cmake -S . -B build/sdk -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build/sdk
 ctest --test-dir build/sdk --output-on-failure
-cmake --install build/sdk --prefix "$HOME/.local/forge-platform"
+cmake --install build/sdk --prefix "${TMPDIR:-/tmp}/forge-platform-sdk"
 ```
 
 For a standalone installation use `-DBUILD_TESTING=OFF`. On Termux select

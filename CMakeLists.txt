@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ForgePlatform VERSION 0.4.1 LANGUAGES CXX)
+project(ForgePlatform VERSION 0.4.2 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
@@ -34,6 +34,9 @@ if(BUILD_TESTING AND PROJECT_IS_TOP_LEVEL)
     add_executable(cpu_contract tests/sdk/contract.cpp)
     target_link_libraries(cpu_contract PRIVATE ForgePlatform::CPU)
     add_test(NAME cpu.contract COMMAND cpu_contract)
+    add_executable(cpu_identity tests/sdk/identity.cpp)
+    target_link_libraries(cpu_identity PRIVATE ForgePlatform::CPU)
+    add_test(NAME cpu.identity COMMAND cpu_identity "${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk/identity.txt")
     if(NOT CMAKE_CROSSCOMPILING)
         add_test(NAME cpu.package COMMAND "${CMAKE_COMMAND}"
             "-DBUILD=${CMAKE_BINARY_DIR}" "-DCXX=${CMAKE_CXX_COMPILER}"

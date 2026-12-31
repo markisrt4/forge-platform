@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(InstalledConsumer LANGUAGES CXX)
-find_package(ForgePlatform 0.4 CONFIG REQUIRED COMPONENTS CPU)
+find_package(ForgePlatform 0.4.2 CONFIG REQUIRED COMPONENTS CPU)
 if(DEFINED EXPECT_PREFIX)
     cmake_path(IS_PREFIX EXPECT_PREFIX "${ForgePlatform_DIR}" NORMALIZE inside)
     if(NOT inside)
