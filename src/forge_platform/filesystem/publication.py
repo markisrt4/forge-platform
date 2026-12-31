@@ -29,11 +29,6 @@ def publish_no_replace(source: Path, destination: Path) -> None:
         ctypes.c_uint,
     ]
     rename.restype = ctypes.c_int
-    if (
-        rename(
-            _AT_FDCWD, source_bytes, _AT_FDCWD, destination_bytes, _RENAME_NOREPLACE
-        )
-        != 0
-    ):
+    if rename(_AT_FDCWD, source_bytes, _AT_FDCWD, destination_bytes, _RENAME_NOREPLACE) != 0:
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), str(source), None, str(destination))
