@@ -51,6 +51,7 @@ class Cooldown:
         sleep: Callable[[float], None] | None = None,
     ) -> str | None:
         """! @brief Poll the observed maximum without changing thermal policy.
+        @param self Shared cooldown budget.
         @param backend Read-only performance sampler.
         @param clock Optional monotonic clock for deterministic observation.
         @param sleep Optional wait function.
