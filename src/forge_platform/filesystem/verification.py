@@ -1,5 +1,6 @@
 """! @brief Isolated filesystem operation probes."""
 
+import ctypes
 import errno
 import os
 import shutil
@@ -33,6 +34,20 @@ def _hard_link(root: Path) -> bool:
     source, target = root / "source", root / "target"
     source.write_bytes(b"forge")
     os.link(source, target)
+    return source.samefile(target)
+
+
+def _native_hard_link(root: Path) -> bool:
+    source, target = root / "source", root / "target"
+    source.write_bytes(b"forge")
+    link = getattr(ctypes.CDLL(None, use_errno=True), "link", None)
+    if link is None:
+        raise OSError(errno.ENOSYS, "Native link API unavailable")
+    link.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    link.restype = ctypes.c_int
+    if link(os.fsencode(source), os.fsencode(target)) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
     return source.samefile(target)
 
 
@@ -109,4 +124,23 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
             evidence.append(
                 CapabilityEvidence(operation, "probe", "failed", detail="Unexpected result")
             )
+    if not callable(getattr(os, "link", None)):
+        try:
+            with tempfile.TemporaryDirectory(prefix="forge-fs-", dir=path) as directory:
+                passed = _native_hard_link(Path(directory))
+        except OSError as error:
+            result = _failure("hard_link", error)
+            evidence.append(
+                CapabilityEvidence(
+                    result.operation,
+                    result.source,
+                    result.status,
+                    result.reason,
+                    result.errno,
+                    f"libc link: {error}",
+                )
+            )
+        else:
+            status: Status = "available" if passed else "failed"
+            evidence.append(CapabilityEvidence("hard_link", "probe", status, detail="libc link"))
     return FilesystemCapabilities(str(path), tuple(evidence))
