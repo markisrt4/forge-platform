@@ -224,11 +224,14 @@ def main() -> int:
             report = {"schema_version": 1, "command": args.command, **asdict(diagnostic)}
             exit_code = {"unavailable": 3, "failed": 4}.get(diagnostic.status, 0)
         elif args.group == "cpu":
-            report = {
-                "schema_version": 1,
-                "command": args.command,
-                **asdict(cpu_commands[args.command]()),
-            }
+            fields = asdict(cpu_commands[args.command]())
+            if args.command == "detect":
+                # Preserve the v1 wire contract independently of identity API extensions.
+                fields.pop("guest", None)
+                for processor in fields.get("processors") or ():
+                    for key in ("family", "model_id", "stepping"):
+                        processor.pop(key, None)
+            report = {"schema_version": 1, "command": args.command, **fields}
         elif args.group == "filesystem":
             path = args.path.resolve(strict=True)
             if not path.is_dir():
