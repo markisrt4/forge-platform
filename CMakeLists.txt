@@ -4,7 +4,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 
-add_library(forge_platform_cpu STATIC native/cpu.cpp)
+add_library(forge_platform_cpu STATIC native/cpu.cpp native/identity.cpp)
 add_library(ForgePlatform::CPU ALIAS forge_platform_cpu)
 set_target_properties(forge_platform_cpu PROPERTIES
     EXPORT_NAME CPU POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF
