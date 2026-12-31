@@ -203,6 +203,30 @@ Add load and psi categories for load and pressure peaks. Monitor and benchmark
 reports retain extrema even with no history. Tree RSS can count shared pages
 multiple times. Short-lived descendants can escape sampling.
 
+## FP-P09 · Comparative benchmark primitives
+
+The shared `performance.scheduling.schedule_trials` function preserves case
+identifiers and supports sequential or rotating interleaved trial order.
+The CPU comparison implementation reuses this scheduler.
+
+`performance.conditions.capture_context` captures a monotonic timestamp,
+observer affinity, frequency policies and thermal evidence at trial boundaries.
+Missing topology yields an empty policy tuple. Observer affinity is not proof
+of child placement. Frequency observations do not by themselves establish
+throttling or invalidate a trial.
+
+`performance.conditions.Cooldown` maintains one elapsed monotonic wait budget
+across cases and sizes. A disabled threshold performs no sampling. An observed
+temperature at or below the threshold permits execution even with no remaining
+wait budget. Missing or nonfinite temperatures return `temperature_unavailable`;
+a hot observation with no remaining budget returns `cooldown_exhausted`.
+Polling waits at most half a second or the remaining budget, whichever is less.
+Sampling time also consumes the budget. Optional clock and sleep functions
+support deterministic tests. No governor, affinity or thermal policy is changed.
+
+These primitives do not yet provide external workload orchestration or
+automatic invalid-trial recovery.
+
 ## Installation and adapter contract
 
 Install the package with `python -m pip install .` using Python 3.10 or later.
