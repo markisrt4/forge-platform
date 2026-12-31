@@ -86,6 +86,7 @@ CpuInventory discover_identity(const std::string& proc, const std::string& sys,
     result.architecture = machine;
     std::ifstream input(proc + "/cpuinfo");
     processors(result, input);
+    if (!read_text(sys + "/hypervisor/type").empty()) result.guest = true;
     const auto root = sys + "/devices/system/cpu/";
     result.present = cpu_list(read_text(root + "present"));
     auto ids = result.present;
@@ -102,5 +103,89 @@ CpuInventory discover_identity(const std::string& proc, const std::string& sys,
                                 number(read_text(base + "cpu_capacity")), siblings});
     }
     return result;
+}
+
+namespace {
+std::string processor_key(const CpuIdentity& row, const std::string& arch) {
+    std::string key;
+    std::vector<std::string> fields;
+    if (arch == "x86_64") {
+        if (row.vendor.empty() || row.vendor.find_first_not_of(
+                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
+                std::string::npos) return {};
+        key = row.vendor;
+        fields = {row.family, row.model_id, row.stepping};
+    } else if (arch == "aarch64" || arch == "arm" || arch == "armv7l" || arch == "armv8l") {
+        fields = {row.implementer, row.architecture, row.part, row.variant, row.revision};
+    } else return {};
+
+    for (const auto& field : fields) {
+        bool hex = field.rfind("0x", 0) == 0 || field.rfind("0X", 0) == 0;
+        auto begin = field.data() + (hex ? 2 : 0);
+        auto end = field.data() + field.size();
+        unsigned value{};
+        auto parsed = std::from_chars(begin, end, value, hex ? 16 : 10);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || value > 2147483647) return {};
+        if (!key.empty()) key += '.';
+        key += std::to_string(value);
+    }
+    return key;
+}
+
+using Keys = std::vector<std::string>;
+std::string group(Keys children) {
+    std::sort(children.begin(), children.end());
+    std::string result = "[";
+    for (const auto& child : children) {
+        if (result.size() > 1) result += ',';
+        result += child;
+    }
+    return result + "]";
+}
+} // namespace
+
+DeploymentIdentity deployment_identity(const CpuInventory& inventory) {
+    if (inventory.processors.empty()) return {IdentityState::unavailable, {}};
+    const DeploymentIdentity partial{IdentityState::partial, {}};
+    std::set<int> present(inventory.present.begin(), inventory.present.end());
+    if (present.size() != inventory.processors.size() || present.size() != inventory.cores.size())
+        return partial;
+
+    std::map<int, std::string> keys;
+    for (const auto& row : inventory.processors) {
+        auto key = processor_key(row, inventory.architecture);
+        if (row.cpu < 0 || !present.count(row.cpu) || key.empty() ||
+            !keys.emplace(row.cpu, key).second) return partial;
+    }
+
+    using Threads = std::map<int, std::set<int>>;
+    std::map<int, std::map<int, Threads>> packages;
+    bool clustered = inventory.cores.front().cluster_id >= 0;
+    for (const auto& c : inventory.cores) {
+        if (!present.erase(c.cpu) || c.package_id < 0 || c.core_id < 0 ||
+            c.cluster_id < -1 || clustered != (c.cluster_id >= 0)) return partial;
+        packages[c.package_id][c.cluster_id][c.core_id].insert(c.cpu);
+    }
+    for (const auto& c : inventory.cores) {
+        std::set<int> siblings(c.thread_siblings.begin(), c.thread_siblings.end());
+        if (siblings != packages[c.package_id][c.cluster_id][c.core_id]) return partial;
+    }
+
+    Keys sockets;
+    for (const auto& package : packages) {
+        Keys clusters;
+        for (const auto& cluster : package.second) {
+            Keys cores;
+            for (const auto& core : cluster.second) {
+                Keys threads;
+                for (int cpu : core.second) threads.push_back(keys.at(cpu));
+                cores.push_back(group(threads));
+            }
+            clusters.push_back((clustered ? "" : "?") + group(cores));
+        }
+        sockets.push_back(group(clusters));
+    }
+    auto scope = inventory.guest ? "/guest/" : "/physical/";
+    return {IdentityState::complete, "cpu-v1/" + inventory.architecture + scope + group(sockets)};
 }
 } // namespace forge::platform::cpu

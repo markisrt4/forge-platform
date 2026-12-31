@@ -30,4 +30,11 @@ struct CpuInventory {
 [[nodiscard]] CpuInventory discover_identity(const std::string& proc = "/proc",
                                             const std::string& sys = "/sys",
                                             std::string machine = {});
+
+struct DeploymentIdentity {
+    IdentityState state;
+    std::string fingerprint; ///< Empty unless complete.
+};
+
+[[nodiscard]] DeploymentIdentity deployment_identity(const CpuInventory& inventory);
 } // namespace forge::platform::cpu

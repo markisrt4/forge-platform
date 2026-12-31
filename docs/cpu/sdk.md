@@ -116,3 +116,48 @@ into the C++ build. No profile sets global native tuning or fast math.
   across threads or changes in affinity, CPU availability or vector length.
   A check cannot prevent subsequent external changes. Detection and compiler
   acceptance do not establish numerical parity, utilization or acceleration.
+
+## CPU deployment identity v1
+
+Include `<forge_platform/identity.hpp>` and link ForgePlatform::CPU.
+In forge::platform::cpu use `auto inventory = discover_identity();` then
+`auto id = deployment_identity(inventory);`. Python offers
+`forge_platform.cpu.discover_identity()` or
+`deployment_identity(detect(), topology(Path("/sys")))`. Prefer discovery
+to include sysfs hypervisor evidence. Both accept synthetic proc and sys
+roots and a machine override for discovery.
+
+No processor records means unavailable. Complete requires a supported machine,
+all identity fields below, one record and topology entry per present CPU,
+package and core IDs and exact reciprocal thread sibling groups. Cluster
+IDs must be universally present or universally absent. Other evidence is
+partial. Only complete returns a nonempty fingerprint. Never match empty
+keys. Keep the owning string alive for downstream views. Recheck eligibility
+independently on every dispatch.
+
+ASCII grammar (list means one or more comma-separated children enclosed
+in square brackets, sorted lexicographically by their full ASCII encoding
+with duplicates retained at every level):
+
+```
+key     = "cpu-v1/" machine "/" scope "/" list(package)
+package = list(cluster)
+cluster = ["?"] list(core)
+core    = list(thread)
+thread  = vendor "." family "." model_id "." stepping       (x86_64)
+        | implementer "." architecture "." part "." variant "." revision
+          (aarch64, arm, armv7l, armv8l)
+```
+
+Vendor is case-sensitive [A-Za-z0-9_-]+. Numeric identity fields accept
+unsigned decimal or 0x/0X hex through 2147483647 and emit shortest decimal.
+Group core IDs within clusters within packages. Without cluster metadata
+use one ? group per package. Numeric topology labels and processor order
+never enter the key. Scope is guest for a cpuinfo hypervisor flag,
+Hypervisor vendor field or nonempty sysfs hypervisor/type, physical otherwise.
+Physical means no observed guest marker. Hidden virtualization cannot be
+ruled out. This describes visible hardware classes, never host attestation.
+Exclude serials, device IDs, display names, runtime masks, frequencies,
+capacity, affinity, vector lengths and ISA flags other than the guest marker.
+Offline CPUs missing from cpuinfo prevent matching rather than shrinking
+the deployment. Change the version for incompatible grammar changes.
