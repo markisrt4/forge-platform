@@ -6,7 +6,6 @@ from pathlib import Path
 
 from .._kernel import _read, cpu_list
 from ..cpu.layout import observer_affinity
-
 from .benchmark import BenchmarkConfig, BenchmarkReport, benchmark
 from .conditions import BenchmarkContext, capture_context
 from .linux import LinuxPerformanceBackend
@@ -126,5 +125,5 @@ def measure_adapter(
         measurement,
         reason,
         adapter.requested_cpu,
-        confirmed_cpu
+        confirmed_cpu,
     )
