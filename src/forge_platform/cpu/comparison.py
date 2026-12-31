@@ -1,37 +1,26 @@
 """! @brief Bounded comparative trials. Child kernel timing excludes process startup."""
 
-import math
 import os
 import re
 import signal
 import statistics
 import sys
-import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._kernel import _read, cpu_list
+from ..performance.conditions import BenchmarkContext as BenchmarkContext
+from ..performance.conditions import Cooldown as _Cooldown
+from ..performance.conditions import capture_context as _context
 from ..performance.placement import placement_rejection
 from ..runner import run_probe
 from ._benchmark_plan import _cases, _schedule, _skip_reason, _validate, _work
 from .layout import observer_affinity
-from .models import FrequencyPolicy
 from .verification import Verification, VerificationStatus, verify
 
 if TYPE_CHECKING:
     from ..performance import LinuxPerformanceBackend
-    from ..performance.models import ThermalSnapshot
-
-
-@dataclass(frozen=True)
-class BenchmarkContext:
-    """! @brief Observer state at a case boundary, without affinity changes."""
-
-    monotonic_ns: int
-    affinity: tuple[int, ...] | None
-    policies: tuple[FrequencyPolicy, ...]
-    thermal: "ThermalSnapshot"
 
 
 @dataclass(frozen=True)
@@ -102,16 +91,6 @@ class CpuBenchmark:
     thread_environment: tuple[tuple[str, str], ...] = ()
 
 
-def _context(backend: "LinuxPerformanceBackend") -> BenchmarkContext:
-    sample = backend.snapshot(categories=("cpu", "thermal", "topology"))
-    return BenchmarkContext(
-        sample.monotonic_ns,
-        sample.cpu.affinity,
-        sample.topology.policies if sample.topology else (),
-        sample.thermal,
-    )
-
-
 def _trial(
     helper: str,
     args: list[str],
@@ -179,37 +158,6 @@ def _plan(evidence: Verification, workload: str, variant: str, size: int) -> Com
         units_per_pass=units,
         working_set_bytes=footprint,
     )
-
-
-@dataclass
-class _Cooldown:
-    """! @brief One shared monotonic wait budget across all cases and sizes."""
-
-    threshold: float | None
-    remaining: float
-
-    def wait(self, backend: "LinuxPerformanceBackend") -> str | None:
-        """! @brief Poll the observed maximum without changing thermal policy.
-        @param backend Read-only performance sampler.
-        @return A skip reason or None when the trial may proceed.
-        """
-        if self.threshold is None:
-            return None
-        start = time.monotonic()
-        deadline = start + self.remaining
-        try:
-            while True:
-                value = backend.snapshot(categories=("thermal",)).thermal.maximum_celsius
-                if value is None or not math.isfinite(value):
-                    return "temperature_unavailable"
-                if value <= self.threshold:
-                    return None
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    return "cooldown_exhausted"
-                time.sleep(min(0.5, left))
-        finally:
-            self.remaining = max(0.0, self.remaining - (time.monotonic() - start))
 
 
 def _placement(
