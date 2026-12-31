@@ -40,6 +40,7 @@ class CapabilityEvidence:
     reason: Reason | None = None
     errno: int | None = None
     detail: str | None = None
+    mechanism: str | None = None
 
 
 @dataclass(frozen=True)
