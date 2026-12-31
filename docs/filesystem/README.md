@@ -52,6 +52,15 @@ content validation, application-level transactions and fallback policy.
 
 ## Qualification
 
+Both Termux and Debian passed all 15 quality gates and 385 tests at
+revision 4dbafdbaea95a58f8e452cb19d9757e218512b52, with no warnings,
+failures or skips. Debian 13.8 (trixie), x86_64, Python 3.13.5, ext4
+private temporary storage, passed all ten active operation probes, including
+Python hard links and native no-replace publication. The Debian wheel built
+and installed successfully in an isolated environment outside the checkout;
+all ten installed CLI probes passed. Termux tests took 2.90 seconds and
+Debian tests took 5.25 seconds at this revision.
+
 Termux evidence at revision 0d958197899d0d5223ffe7a1b9acb9bad4f0874a:
 Android AArch64, kernel 6.12.69, Python 3.14.10, private F2FS temporary storage.
 All 15 quality gates and 385 tests passed without warnings or skips.
@@ -77,8 +86,9 @@ Permission verification checks mode readback, not all access-control rules.
 The replacement probe observes successful replacement, not crash durability.
 Cross-process contention and termination recovery are covered by regression tests.
 
-Ubuntu qualification is pending. Raspberry Pi and other SBC qualification,
-non-POSIX backends, advanced materialization and consumer migrations are deferred.
+Debian provides the initial conventional Linux qualification evidence.
+Ubuntu-specific, Raspberry Pi and other SBC qualification, non-POSIX backends,
+advanced materialization and consumer migrations are deferred.
 
 ## Consumer boundaries
 
