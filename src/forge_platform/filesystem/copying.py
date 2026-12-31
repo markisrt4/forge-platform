@@ -16,7 +16,7 @@ def independent_copy(source: Path, destination: Path) -> None:
     """! @brief Copy file content independently and publish without replacement.
     @param source Trusted regular source file.
     @param destination New entry beneath a trusted existing parent.
-    @return None. Source metadata and crash durability are not guaranteed.
+    @note Source metadata and crash durability are not guaranteed.
     """
     with destination_stage(destination) as stage:
         payload = stage / "payload"
@@ -25,9 +25,7 @@ def independent_copy(source: Path, destination: Path) -> None:
         publish_no_replace(payload, destination)
 
 
-def link_or_copy(
-    source: Path, destination: Path, *, allow_copy: bool = False
-) -> TransferMethod:
+def link_or_copy(source: Path, destination: Path, *, allow_copy: bool = False) -> TransferMethod:
     """! @brief Attempt a hard link with explicitly authorized independent copying.
     @param source Trusted regular source file, not a symbolic link.
     @param destination New entry beneath a trusted existing parent.
