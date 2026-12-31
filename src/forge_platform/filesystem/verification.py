@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from forge_platform.filesystem.contracts import (
@@ -181,6 +182,18 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
         ("directory_lock", None, _directory_lock),
         ("permission_control", "chmod", _permissions),
     )
+    mechanisms: dict[Operation, str] = {
+        "hard_link": "os.link",
+        "symbolic_link": "os.symlink",
+        "exclusive_create": "open.xb",
+        "atomic_replace": "os.replace",
+        "atomic_no_replace": "libc.renameat2",
+        "independent_copy": "shutil.copyfile",
+        "case_sensitive": "path.lookup",
+        "file_lock": "fcntl.flock",
+        "directory_lock": "fcntl.flock",
+        "permission_control": "os.chmod",
+    }
     evidence: list[CapabilityEvidence] = []
     for operation, api, probe in probes:
         if api is not None and not callable(getattr(os, api, None)):
@@ -202,6 +215,7 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
             evidence.append(
                 CapabilityEvidence(operation, "probe", "failed", detail="Unexpected result")
             )
+    evidence = [replace(item, mechanism=mechanisms[item.operation]) for item in evidence]
     if not callable(getattr(os, "link", None)):
         try:
             with tempfile.TemporaryDirectory(prefix="forge-fs-", dir=path) as directory:
@@ -216,9 +230,12 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
                     result.reason,
                     result.errno,
                     f"libc link: {error}",
+                    "libc.link",
                 )
             )
         else:
             status: Status = "available" if passed else "failed"
-            evidence.append(CapabilityEvidence("hard_link", "probe", status, detail="libc link"))
+            evidence.append(
+                CapabilityEvidence("hard_link", "probe", status, mechanism="libc.link")
+            )
     return FilesystemCapabilities(str(path), tuple(evidence))
