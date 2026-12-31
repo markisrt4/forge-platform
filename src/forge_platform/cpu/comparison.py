@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._kernel import _read, cpu_list
+from ..performance.placement import placement_rejection
 from ..runner import run_probe
 from ._benchmark_plan import _cases, _schedule, _skip_reason, _validate, _work
 from .layout import observer_affinity
@@ -220,16 +221,7 @@ def _placement(
     @param effective Allowed CPUs of the launching thread.
     @return Rejection reason or None to proceed to child checks.
     """
-    if cpu is not None:
-        if online is not None and cpu not in online:
-            return "cpu_offline"
-        if effective is None:
-            return "affinity_unavailable"
-        if cpu not in effective:
-            return "cpu_not_allowed"
-    elif effective is not None and online is not None and set(effective).isdisjoint(online):
-        return "no_online_allowed_cpu"
-    return None
+    return placement_rejection(cpu, online, effective)
 
 
 def _sample(
