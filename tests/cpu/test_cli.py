@@ -65,3 +65,45 @@ def test_json(
         capsys.readouterr().out
         == json.dumps({"schema_version": 1, "command": command, **fields}, sort_keys=True) + "\n"
     )
+
+
+def test_detect_legacy_identity_fields(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    processor = cpu.CpuIdentity(
+        0,
+        "AuthenticAMD",
+        "Ryzen",
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        family="25",
+        model_id="80",
+        stepping="0",
+    )
+    inventory = cpu.CpuInventory("x86_64", (processor,), guest=True)
+    monkeypatch.setattr(cpu, "detect", lambda: inventory)
+    monkeypatch.setattr(sys, "argv", ["forge-platform", "cpu", "detect", "--json"])
+    assert cli.main() == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "schema_version": 1,
+        "command": "detect",
+        "architecture": "x86_64",
+        "abi": None,
+        "processors": [
+            {
+                "cpu": 0,
+                "vendor": "AuthenticAMD",
+                "model": "Ryzen",
+                "implementer": None,
+                "architecture": None,
+                "variant": None,
+                "part": None,
+                "revision": None,
+                "microarchitecture": None,
+            }
+        ],
+    }

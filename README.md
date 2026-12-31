@@ -66,3 +66,10 @@ forge-platform cpu profile --profile runtime-dispatch --cc cc --json
 Build and consume [ForgePlatform::CPU](docs/cpu/sdk.md) with CMake 3.22+
 for thread-local ISA checks, portable fallback and isolated target profiles.
 The static library and installed CMake package work without Python.
+
+## Filesystem infrastructure
+
+Use `forge-platform filesystem detect --json` for passive discovery and
+`forge-platform filesystem verify --path "${TMPDIR:-/tmp}" --json` for active
+path-specific evidence. See the [filesystem guide](docs/filesystem/README.md)
+for shared operations, explicit fallback policy and qualification results.

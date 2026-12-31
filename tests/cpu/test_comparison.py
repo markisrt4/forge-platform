@@ -298,10 +298,10 @@ def test_bounded_cooldown() -> None:
     with (
         patch("forge_platform.performance.LinuxPerformanceBackend") as provider,
         patch(
-            "forge_platform.cpu.comparison.time.monotonic",
+            "forge_platform.performance.conditions.time.monotonic",
             side_effect=[0, 0, 0.25, 0.25, 1, 1, 1, 2, 2, 3, 3],
         ),
-        patch("forge_platform.cpu.comparison.time.sleep") as sleep,
+        patch("forge_platform.performance.conditions.time.sleep") as sleep,
     ):
         backend = provider.return_value
         thermal = backend.snapshot.return_value.thermal

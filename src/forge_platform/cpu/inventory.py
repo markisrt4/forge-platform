@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from .._kernel import _nonnegative, _read, number
@@ -12,7 +13,7 @@ from .models import CpuTopology
 
 @dataclass(frozen=True)
 class CpuIdentity:
-    """! @brief One cpuinfo record with raw ARM identifiers."""
+    """! @brief One cpuinfo record with raw architecture identifiers."""
 
     cpu: int | None
     vendor: str | None
@@ -23,6 +24,17 @@ class CpuIdentity:
     part: str | None
     revision: str | None
     microarchitecture: str | None
+    family: str | None = None
+    model_id: str | None = None
+    stepping: str | None = None
+
+
+class IdentityState(str, Enum):
+    """! @brief Completeness of deployment evidence across all visible processors."""
+
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    UNAVAILABLE = "unavailable"
 
 
 @dataclass(frozen=True)
@@ -32,6 +44,7 @@ class CpuInventory:
     architecture: str | None
     processors: tuple[CpuIdentity, ...] | None
     abi: ProcessABI | None = None
+    guest: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,6 +111,9 @@ def _identity(row: dict[str, str]) -> CpuIdentity:
         part,
         row.get("CPU revision"),
         _ARM_PARTS.get((part or "").lower()) if vendor == "Arm" else None,
+        row.get("cpu family"),
+        row.get("model"),
+        row.get("stepping"),
     )
 
 
@@ -107,16 +123,21 @@ def detect(proc: Path = Path("/proc"), *, machine: str | None = None) -> CpuInve
     @param machine Optional machine architecture override.
     @return CPU inventory containing architecture, processor identities and process ABI.
     """
+    records = _records(proc)
     rows = [
         _identity(row)
-        for row in _records(proc)
+        for row in records
         if row.keys()
         & {"processor", "Processor", "model name", "vendor_id", "CPU implementer", "CPU part"}
     ]
     rows.sort(key=lambda item: (item.cpu is None, item.cpu or 0))
     abi = process_abi(proc, machine=machine)
     return CpuInventory(
-        (abi.kernel_architecture if machine is None else machine) or None, tuple(rows) or None, abi
+        (abi.kernel_architecture if machine is None else machine) or None,
+        tuple(rows) or None,
+        abi,
+        any("hypervisor" in row.get("flags", "").split() for row in records)
+        or any("Hypervisor vendor" in row for row in records),
     )
 
 

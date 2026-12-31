@@ -4,3 +4,4 @@ recursive-include include *.hpp
 include native/Makefile native/*.cpp native/*.h native/*.S
 recursive-include docs *.md
 recursive-include tests *.py *.cpp *.cmake CMakeLists.txt
+include tests/sdk/identity.txt

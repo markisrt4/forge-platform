@@ -74,20 +74,74 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
-          test -n "$RELEASE_ACTOR"
-          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR"
-          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR"
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_REF" = refs/heads/main
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          existing_tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')
-          test -z "$existing_tag"
-          existing_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')
-          test -z "$existing_release"
-          (cd dist && sha256sum --check SHA256SUMS)
-          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title "v$VERSION" --draft
-          draft_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION) and .draft == true and .target_commitish == env.EXPECTED_SHA) | .id')
-          [[ "$draft_id" =~ ^[0-9]+$ ]]
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -F draft=false >/dev/null
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$EXPECTED_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id" --jq '.draft == false and .prerelease == false and .tag_name == ("v" + env.VERSION)' | grep -Fx true
+          fail() { echo "::error::$*" >&2; exit 1; }
+          root="repos/$GITHUB_REPOSITORY"
+          tag="v$VERSION"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid version"
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "Invalid revision"
+          test -n "$RELEASE_ACTOR" || fail "Release actor missing"
+          test "$GITHUB_ACTOR" = "$RELEASE_ACTOR" || fail "Unauthorized actor"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$RELEASE_ACTOR" || fail "Unauthorized triggering actor"
+          test "$GITHUB_RUN_ATTEMPT" = 1 || fail "Publication reruns prohibited"
+          test "$GITHUB_REF" = refs/heads/main || fail "Publication requires main"
+          test "$(gh api "$root/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA" || fail "Main revision mismatch"
+          existing_tag=$(gh api --paginate "$root/git/matching-refs/tags/$tag" --jq '.[] | select(.ref == ("refs/tags/v" + env.VERSION)) | .ref')
+          test -z "$existing_tag" || fail "Release tag already exists"
+          existing_release=$(gh api --paginate "$root/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSION)) | .id')
+          test -z "$existing_release" || fail "Release already exists"
+          (cd dist && sha256sum --check SHA256SUMS) || fail "Artifact checksum mismatch"
+          expected=$(printf '%s\n' "forge_platform-$VERSION-py3-none-any.whl" "forge_platform-$VERSION.tar.gz" "forge-platform-sdk-$VERSION.tar.gz" SHA256SUMS forge-provenance.json | sort)
+          actual=$(find dist -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+          test "$actual" = "$expected" || fail "Unexpected artifact inventory"
+          # Capture the ID from the creation response; never rediscover a draft by listing.
+          draft=$(gh api --method POST "$root/releases" -f tag_name="$tag" -f target_commitish="$EXPECTED_SHA" -f name="$tag" -F draft=true -F prerelease=false) || fail "Draft creation failed; inspect remote state before retrying"
+          draft_id=$(jq -er '.id | select(type == "number" and . > 0)' <<< "$draft") || fail "Missing draft ID"
+          echo "Created draft release $draft_id"
+          check_draft() {
+            jq -e --arg tag "$tag" --arg sha "$EXPECTED_SHA" --argjson id "$draft_id" '.id == $id and .tag_name == $tag and .target_commitish == $sha and .draft == true and .prerelease == false' >/dev/null
+          }
+          check_draft <<< "$draft" || fail "Created draft identity mismatch: $draft_id"
+          # Retry read-only observations, never creation, upload or finalization.
+          observe_draft() {
+            local response attempt
+            for attempt in 1 2 3 4 5; do
+              if response=$(gh api "$root/releases/$draft_id") && check_draft <<< "$response"; then
+                printf '%s\n' "$response"
+                return 0
+              fi
+              if (( attempt < 5 )); then sleep "$attempt"; fi
+            done
+            return 1
+          }
+          observe_draft >/dev/null || fail "Draft not observable: $draft_id"
+          for file in dist/*; do
+            name=${file##*/}
+            gh api --method POST "https://uploads.github.com/$root/releases/$draft_id/assets?name=$name" -H "Content-Type: application/octet-stream" --input "$file" >/dev/null || fail "Asset upload failed: $name (draft $draft_id)"
+          done
+          inventory_ok=false
+          for attempt in 1 2 3 4 5; do
+            if observed=$(observe_draft); then
+              actual=$(jq -r '.assets[] | select(.state == "uploaded") | .name' <<< "$observed" | sort)
+              if [[ "$actual" == "$expected" ]] && [[ $(jq '.assets | length' <<< "$observed") == 5 ]]; then
+                inventory_ok=true
+                for file in dist/*; do
+                  name=${file##*/}
+                  size=$(stat -c %s "$file")
+                  jq -e --arg name "$name" --argjson size "$size" 'any(.assets[]; .name == $name and .size == $size)' <<< "$observed" >/dev/null || inventory_ok=false
+                done
+                if [[ "$inventory_ok" == true ]]; then break; fi
+              fi
+            fi
+            if (( attempt < 5 )); then sleep "$attempt"; fi
+          done
+          [[ "$inventory_ok" == true ]] || fail "Draft asset inventory mismatch: $draft_id"
+          test "$(gh api "$root/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA" || fail "Main changed before finalization"
+          gh api --method PATCH "$root/releases/$draft_id" -F draft=false >/dev/null || fail "Draft finalization failed: $draft_id; inspect remote state"
+          for attempt in 1 2 3 4 5; do
+            if observed=$(gh api "$root/releases/$draft_id") && jq -e --arg tag "$tag" --arg sha "$EXPECTED_SHA" --argjson id "$draft_id" '.id == $id and .draft == false and .prerelease == false and .tag_name == $tag and .target_commitish == $sha' <<< "$observed" >/dev/null && [[ $(gh api "$root/commits/$tag" --jq .sha) == "$EXPECTED_SHA" ]]; then
+              echo "Published release $draft_id at $EXPECTED_SHA"
+              exit 0
+            fi
+            if (( attempt < 5 )); then sleep "$attempt"; fi
+          done
+          fail "Published identity not verified: $draft_id; inspect remote state"

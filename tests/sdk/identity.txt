@@ -1,0 +1,186 @@
+@ x86 x86_64 cpu-v1/x86_64/physical/[[[[GenuineIntel.6.42.1],[GenuineIntel.6.42.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ mixed x86_64 cpu-v1/x86_64/physical/[[[[GenuineIntel.6.42.1],[GenuineIntel.6.43.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:43|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ relabel x86_64 cpu-v1/x86_64/physical/[[[[GenuineIntel.6.42.1],[GenuineIntel.6.43.1]]]]
+cpuinfo processor:9|vendor_id:GenuineIntel|cpu family:06|model:43|stepping:1|flags:sse||processor:3|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 3,9
+devices/system/cpu/cpu9/topology/physical_package_id 7
+devices/system/cpu/cpu9/topology/cluster_id 6
+devices/system/cpu/cpu9/topology/core_id 9
+devices/system/cpu/cpu9/topology/thread_siblings_list 9
+devices/system/cpu/cpu3/topology/physical_package_id 7
+devices/system/cpu/cpu3/topology/cluster_id 6
+devices/system/cpu/cpu3/topology/core_id 3
+devices/system/cpu/cpu3/topology/thread_siblings_list 3
+@ guest x86_64 cpu-v1/x86_64/guest/[[[[GenuineIntel.6.42.1],[GenuineIntel.6.42.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:hypervisor sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:hypervisor sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ smt x86_64 cpu-v1/x86_64/physical/[[[[GenuineIntel.6.42.1,GenuineIntel.6.42.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0-1
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 0
+devices/system/cpu/cpu1/topology/thread_siblings_list 0-1
+@ packages x86_64 cpu-v1/x86_64/physical/[[[[GenuineIntel.6.42.1]]],[[[GenuineIntel.6.42.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 1
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ arm aarch64 cpu-v1/aarch64/physical/[[[[65.8.3331.0.3],[65.8.3331.0.3]]]]
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ biglittle aarch64 cpu-v1/aarch64/physical/[[[[65.8.3331.0.3],[65.8.3336.0.3]]]]
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xD08|CPU variant:0x0|CPU revision:3
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ clusters aarch64 cpu-v1/aarch64/physical/[[[[65.8.3331.0.3]],[[65.8.3336.0.3]]]]
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xD08|CPU variant:0x0|CPU revision:3
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 1
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ xen aarch64 cpu-v1/aarch64/guest/[[[[65.8.3331.0.3],[65.8.3331.0.3]]]]
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3
+hypervisor/type xen
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ no-stepping x86_64 partial
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ missing-core aarch64 partial
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xD08|CPU variant:0x0|CPU revision:3
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ offline aarch64 partial
+cpuinfo processor:0|CPU implementer:0x41|CPU architecture:8|CPU part:0xd03|CPU variant:0x0|CPU revision:3||processor:1|CPU implementer:0x41|CPU architecture:8|CPU part:0xD08|CPU variant:0x0|CPU revision:3
+devices/system/cpu/present 0-2
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ empty x86_64 unavailable
+@ no-clusters x86_64 cpu-v1/x86_64/physical/[[?[[GenuineIntel.6.42.1],[GenuineIntel.6.42.1]]]]
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ duplicate x86_64 partial
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ bad-model x86_64 partial
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42x|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1
+@ siblings x86_64 partial
+cpuinfo processor:0|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse||processor:1|vendor_id:GenuineIntel|cpu family:06|model:42|stepping:1|flags:sse
+devices/system/cpu/present 0-1
+devices/system/cpu/cpu0/topology/physical_package_id 0
+devices/system/cpu/cpu0/topology/cluster_id 0
+devices/system/cpu/cpu0/topology/core_id 0
+devices/system/cpu/cpu0/topology/thread_siblings_list 0-1
+devices/system/cpu/cpu1/topology/physical_package_id 0
+devices/system/cpu/cpu1/topology/cluster_id 0
+devices/system/cpu/cpu1/topology/core_id 1
+devices/system/cpu/cpu1/topology/thread_siblings_list 1

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.2 — Native CPU identity (unreleased)
+
+- Added read-only processor and topology discovery to ForgePlatform::CPU.
+- Added Python x86 identifiers and shared cpu-v1 deployment fingerprints.
+- Added shared synthetic vectors and installed and relocated SDK consumer coverage.
+
+## 0.4.1 — Shared comparative benchmarking
+
+- Commonized trial scheduling, placement validation, thermal cooldown and boundary evidence.
+- Added external workload adapters and interleaved comparative measurements.
+- Added bounded recovery for transient affinity failures, retaining rejected attempts.
+- Preserved existing CPU benchmark interfaces and native CPU profile v1 contract.
+- Qualified 418 regression tests and all 15 quality stages on Termux at the feature baseline.
+- Qualified native CPU benchmark regression and ten accepted external callable trials on Termux.
+- Cross-platform and downstream MathForge qualification remain pending.
+
+## 0.4.0 — Filesystem infrastructure
+
+### Filesystem infrastructure
+
+- Added path-specific mount, storage and runtime capability discovery.
+- Added isolated filesystem verification with mechanism and errno evidence.
+- Added shared private staging, exclusive creation, atomic replacement,
+  no-replace publication, explicit link/copy fallback and advisory locking.
+- Added filesystem CLI commands and contention and recovery regression tests.
+- Qualified Termux private F2FS storage, including isolated wheel installation.
+- Qualified Debian 13.8 ext4 storage and isolated wheel installation; all ten
+  filesystem operations available. Both platforms passed 385 tests and all
+  15 quality gates before release version preparation.
+- Updated the native SDK package version to 0.4.0, retaining same-minor
+  compatibility and the CPU profile v1 contract.
+
+See the [filesystem guide](docs/filesystem/README.md).
+
 ## 0.3.0 — Release preparation
 
 ### CPU infrastructure (MAR-149)

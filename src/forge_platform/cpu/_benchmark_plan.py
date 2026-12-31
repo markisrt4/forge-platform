@@ -2,6 +2,7 @@
 
 import math
 
+from ..performance.scheduling import schedule_trials
 from ._gates import gate, requirements
 from .verification import Verification
 
@@ -111,13 +112,7 @@ def _cases(
 
 def _schedule(active: list[int], repetitions: int, interleaved: bool) -> list[int]:
     """Keep scheduled slots stable when a later trial becomes unavailable."""
-    if interleaved:
-        schedule = [
-            active[(j + r) % len(active)] for r in range(repetitions) for j in range(len(active))
-        ]
-    else:
-        schedule = [i for i in active for _ in range(repetitions)]
-    return schedule
+    return schedule_trials(active, repetitions, interleaved)
 
 
 def _work(workload: str, size: int) -> tuple[str, int, int | None]:

@@ -7,12 +7,14 @@ from .cache import Cache, CacheHierarchy, discover_cache
 from .capabilities import Capabilities, Capability, capabilities
 from .comparison import AffinityFailure, BenchmarkContext, Comparison, CpuBenchmark, benchmark
 from .compiler import Compilation, CompilerReport, Vectorization, compiler
+from .identity import DeploymentIdentity, deployment_identity, discover_identity
 from .instructions import InstructionReport, InstructionResult, probe
 from .inventory import (
     CpuIdentity,
     CpuInventory,
     CpuLayout,
     HardwareLimits,
+    IdentityState,
     detect,
     discover_topology,
 )
@@ -41,9 +43,11 @@ __all__ = [
     "CpuInventory",
     "CpuLayout",
     "CpuTopology",
+    "DeploymentIdentity",
     "ExecutionFeature",
     "FrequencyPolicy",
     "HardwareLimits",
+    "IdentityState",
     "InstructionReport",
     "InstructionResult",
     "Library",
@@ -59,8 +63,10 @@ __all__ = [
     "benchmark",
     "capabilities",
     "compiler",
+    "deployment_identity",
     "detect",
     "discover_cache",
+    "discover_identity",
     "discover_topology",
     "libraries",
     "observer_affinity",

@@ -224,3 +224,40 @@ def test_conflicting_cache(tmp_path: Path) -> None:
     rows = cpu.discover_cache(tmp_path).caches
     assert rows and [item.id for item in rows] == [1, 2, 1, None]
     assert [item.size_bytes for item in rows] == [None, None, None, 131072]
+
+
+def test_shared_identity_vectors(tmp_path: Path) -> None:
+    vectors = Path(__file__).parents[1] / "sdk/identity.txt"
+    cases = vectors.read_text(encoding="utf-8").split("@ ")[1:]
+    assert cases
+    for case in cases:
+        header, *files = case.splitlines()
+        name, machine, expected = header.split()
+        root = tmp_path / name
+        for line in files:
+            path, text = line.split(" ", 1)
+            write(root / path, text.replace("|", "\n") + "\n")
+        result = cpu.discover_identity(root, root, machine=machine)
+        if expected.startswith("cpu-v1/"):
+            assert result.state is cpu.IdentityState.COMPLETE, name
+            assert result.fingerprint == expected, name
+        else:
+            assert result.state.value == expected, name
+            assert result.fingerprint == "", name
+
+
+def test_identity_ignores_transient_and_unique_data(tmp_path: Path) -> None:
+    info = "processor:0\nvendor_id:AuthenticAMD\ncpu family:25\nmodel:2\nstepping:0\n"
+    write(tmp_path / "cpuinfo", info)
+    root = tmp_path / "devices/system/cpu"
+    write(root / "present", "0")
+    base = root / "cpu0/topology"
+    for field in ("physical_package_id", "core_id", "core_cpus_list"):
+        write(base / field, "0")
+    before = cpu.discover_identity(tmp_path, tmp_path, machine="x86_64")
+    assert before.fingerprint == "cpu-v1/x86_64/physical/[[?[[AuthenticAMD.25.2.0]]]]"
+    write(tmp_path / "cpuinfo", info + "Serial:123\ncpu MHz:999\nflags:avx\n")
+    write(root / "online", "1")
+    assert cpu.discover_identity(tmp_path, tmp_path, machine="x86_64") == before
+    write(base / "thread_siblings_list", "0-1")
+    assert not cpu.discover_identity(tmp_path, tmp_path, machine="x86_64").fingerprint
