@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ForgePlatform VERSION 0.4.0 LANGUAGES CXX)
+project(ForgePlatform VERSION 0.4.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
