@@ -2,6 +2,7 @@
 
 import ctypes
 import errno
+import fcntl
 import os
 import shutil
 import tempfile
@@ -90,6 +91,46 @@ def _case_sensitive(root: Path) -> bool:
     return not (root / "FORGE").exists()
 
 
+def _lock(root: Path, directory: bool) -> bool:
+    target = root if directory else root / "lock"
+    if not directory:
+        target.touch()
+    first = os.open(target, os.O_RDONLY)
+    try:
+        second = os.open(target, os.O_RDONLY)
+        try:
+            fcntl.flock(first, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                fcntl.flock(first, fcntl.LOCK_UN)
+                fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            return False
+        finally:
+            os.close(second)
+    finally:
+        os.close(first)
+
+
+def _file_lock(root: Path) -> bool:
+    return _lock(root, False)
+
+
+def _directory_lock(root: Path) -> bool:
+    return _lock(root, True)
+
+
+def _permissions(root: Path) -> bool:
+    target = root / "target"
+    target.touch()
+    for mode in (0o600, 0o400):
+        target.chmod(mode)
+        if target.stat().st_mode & 0o777 != mode:
+            return False
+    return True
+
+
 def verify_filesystem(path: Path) -> FilesystemCapabilities:
     """! @brief Exercise operations in isolated directories beneath an existing directory.
     @param path Existing directory on the filesystem to verify.
@@ -102,6 +143,9 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
         ("atomic_replace", "replace", _replace),
         ("independent_copy", None, _copy),
         ("case_sensitive", None, _case_sensitive),
+        ("file_lock", None, _file_lock),
+        ("directory_lock", None, _directory_lock),
+        ("permission_control", "chmod", _permissions),
     )
     evidence: list[CapabilityEvidence] = []
     for operation, api, probe in probes:
