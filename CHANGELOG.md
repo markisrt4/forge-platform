@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Filesystem infrastructure
+
+- Added path-specific mount, storage and runtime capability discovery.
+- Added isolated filesystem verification with mechanism and errno evidence.
+- Added shared private staging, exclusive creation, atomic replacement,
+  no-replace publication, explicit link/copy fallback and advisory locking.
+- Added filesystem CLI commands and contention and recovery regression tests.
+- Qualified Termux private F2FS storage, including isolated wheel installation.
+  Ubuntu qualification remains pending. See the [filesystem guide](docs/filesystem/README.md).
+
 ## 0.3.0 — Release preparation
 
 ### CPU infrastructure (MAR-149)
