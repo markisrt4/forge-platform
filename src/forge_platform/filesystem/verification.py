@@ -79,6 +79,39 @@ def _replace(root: Path) -> bool:
     return not source.exists() and target.read_bytes() == b"new"
 
 
+def _no_replace(root: Path) -> bool:
+    rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if rename is None:
+        raise OSError(errno.ENOSYS, "Native renameat2 API unavailable")
+    rename.argtypes = [
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    ]
+    rename.restype = ctypes.c_int
+    source, target = root / "source", root / "target"
+    source.write_bytes(b"new")
+    target.write_bytes(b"old")
+
+    def publish() -> None:
+        if rename(-100, os.fsencode(source), -100, os.fsencode(target), 1) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code))
+
+    try:
+        publish()
+    except FileExistsError:
+        if source.read_bytes() != b"new" or target.read_bytes() != b"old":
+            return False
+    else:
+        return False
+    target.unlink()
+    publish()
+    return not source.exists() and target.read_bytes() == b"new"
+
+
 def _copy(root: Path) -> bool:
     source, target = root / "source", root / "target"
     source.write_bytes(b"forge")
@@ -141,6 +174,7 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
         ("symbolic_link", "symlink", _symbolic_link),
         ("exclusive_create", None, _exclusive_create),
         ("atomic_replace", "replace", _replace),
+        ("atomic_no_replace", None, _no_replace),
         ("independent_copy", None, _copy),
         ("case_sensitive", None, _case_sensitive),
         ("file_lock", None, _file_lock),
