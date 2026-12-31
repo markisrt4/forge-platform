@@ -29,6 +29,7 @@ def test_runtime_and_probe_evidence_remain_distinct() -> None:
                 "reason": "api_missing",
                 "errno": None,
                 "detail": None,
+                "mechanism": None,
             },
             {
                 "operation": "hard_link",
@@ -37,6 +38,7 @@ def test_runtime_and_probe_evidence_remain_distinct() -> None:
                 "reason": "permission_denied",
                 "errno": errno.EACCES,
                 "detail": None,
+                "mechanism": None,
             },
         ],
     }
