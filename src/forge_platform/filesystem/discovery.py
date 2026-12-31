@@ -74,8 +74,7 @@ def discover_mount(path: Path, mounts: tuple[Mount, ...]) -> Mount | None:
     matches = [
         mount
         for mount in mounts
-        if mount.device == identity
-        and resolved.is_relative_to(Path(mount.mountpoint))
+        if mount.device == identity and resolved.is_relative_to(Path(mount.mountpoint))
     ]
     if not matches:
         return None
