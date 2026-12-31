@@ -2,10 +2,8 @@
 
 import ctypes
 import errno
-import fcntl
 import os
 import shutil
-import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +14,10 @@ from forge_platform.filesystem.contracts import (
     Operation,
     Reason,
 )
+from forge_platform.filesystem.locking import advisory_lock
 from forge_platform.filesystem.publication import publish_no_replace
+from forge_platform.filesystem.temporary import private_directory
+from forge_platform.filesystem.writes import atomic_write, exclusive_create
 from forge_platform.runner import Status
 
 
@@ -63,22 +64,19 @@ def _symbolic_link(root: Path) -> bool:
 
 def _exclusive_create(root: Path) -> bool:
     target = root / "target"
-    with target.open("xb") as stream:
-        stream.write(b"forge")
+    exclusive_create(target, b"forge")
     try:
-        with target.open("xb"):
-            pass
+        exclusive_create(target, b"replacement")
     except FileExistsError:
         return target.read_bytes() == b"forge"
     return False
 
 
 def _replace(root: Path) -> bool:
-    source, target = root / "source", root / "target"
-    source.write_bytes(b"new")
+    target = root / "target"
     target.write_bytes(b"old")
-    os.replace(source, target)
-    return not source.exists() and target.read_bytes() == b"new"
+    atomic_write(target, b"new")
+    return target.read_bytes() == b"new"
 
 
 def _no_replace(root: Path) -> bool:
@@ -113,22 +111,14 @@ def _lock(root: Path, directory: bool) -> bool:
     target = root if directory else root / "lock"
     if not directory:
         target.touch()
-    first = os.open(target, os.O_RDONLY)
-    try:
-        second = os.open(target, os.O_RDONLY)
+    with advisory_lock(target, timeout=0, directory=directory):
         try:
-            fcntl.flock(first, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            try:
-                fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                fcntl.flock(first, fcntl.LOCK_UN)
-                fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return True
-            return False
-        finally:
-            os.close(second)
-    finally:
-        os.close(first)
+            with advisory_lock(target, timeout=0, directory=directory):
+                return False
+        except TimeoutError:
+            pass
+    with advisory_lock(target, timeout=0, directory=directory):
+        return True
 
 
 def _file_lock(root: Path) -> bool:
@@ -169,7 +159,7 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
     mechanisms: dict[Operation, str] = {
         "hard_link": "os.link",
         "symbolic_link": "os.symlink",
-        "exclusive_create": "open.xb",
+        "exclusive_create": "os.open",
         "atomic_replace": "os.replace",
         "atomic_no_replace": "libc.renameat2",
         "independent_copy": "shutil.copyfile",
@@ -184,8 +174,8 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
             evidence.append(CapabilityEvidence(operation, "probe", "unverified", "api_missing"))
             continue
         try:
-            with tempfile.TemporaryDirectory(prefix="forge-fs-", dir=path) as directory:
-                passed = probe(Path(directory))
+            with private_directory(path) as directory:
+                passed = probe(directory)
         except OSError as error:
             evidence.append(_failure(operation, error))
             continue
@@ -202,8 +192,8 @@ def verify_filesystem(path: Path) -> FilesystemCapabilities:
     evidence = [replace(item, mechanism=mechanisms[item.operation]) for item in evidence]
     if not callable(getattr(os, "link", None)):
         try:
-            with tempfile.TemporaryDirectory(prefix="forge-fs-", dir=path) as directory:
-                passed = _native_hard_link(Path(directory))
+            with private_directory(path) as directory:
+                passed = _native_hard_link(directory)
         except OSError as error:
             result = _failure("hard_link", error)
             evidence.append(
