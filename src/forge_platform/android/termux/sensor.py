@@ -8,7 +8,6 @@ from __future__ import annotations
 import shutil
 
 from ..sensors import Vector3
-
 from .command import read_json
 
 

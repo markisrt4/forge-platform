@@ -13,7 +13,9 @@ def validate_serial(serial: str) -> str:
     return serial
 
 
-def shell(serial: str | None, *arguments: str, timeout: float = 5, include_error: bool = False) -> str:
+def shell(
+    serial: str | None, *arguments: str, timeout: float = 5, include_error: bool = False
+) -> str:
     """! @brief Execute trusted remote shell words on an explicit or ADB-selected device.
     @warning Android joins shell words. Validate dynamic inputs before calling.
     """
@@ -23,7 +25,9 @@ def shell(serial: str | None, *arguments: str, timeout: float = 5, include_error
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError("Android connection failed") from error
     output = result.stdout + result.stderr
-    if result.returncode or any(key in output for key in ("Exception", "Error:", "Unknown command")):
+    if result.returncode or any(
+        key in output for key in ("Exception", "Error:", "Unknown command")
+    ):
         detail = f": {output.strip()[:300]}" if include_error else ""
         raise RuntimeError(f"Android rejected the request{detail}")
     return result.stdout

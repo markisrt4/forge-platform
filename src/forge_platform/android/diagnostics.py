@@ -16,7 +16,6 @@ def probe(arguments: tuple[str, ...]) -> str:
     return f"Exit: {result['exit_code']}\n{output[-MAX_OUTPUT:]}"
 
 
-
 def tail(path: Path) -> str:
     """! @brief Read only the end of an existing diagnostic log."""
     try:
@@ -25,5 +24,3 @@ def tail(path: Path) -> str:
             return stream.read(MAX_OUTPUT).decode(errors="replace")
     except OSError as error:
         return f"Unavailable: {error}"
-
-

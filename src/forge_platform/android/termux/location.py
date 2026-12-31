@@ -33,15 +33,15 @@ class TermuxLocationClient:
     def is_available(self) -> bool:
         return shutil.which("termux-location") is not None
 
-    def read(self, *, provider: str = "gps", request: str = "once", timeout_seconds: float = 60) -> TermuxLocationData:
+    def read(
+        self, *, provider: str = "gps", request: str = "once", timeout_seconds: float = 60
+    ) -> TermuxLocationData:
         if not self.is_available:
             raise RuntimeError(
                 "termux-location is not available; install Termux:API and the termux-api package"
             )
 
-        payload = read_json(
-            ["termux-location", "-p", provider, "-r", request], timeout_seconds
-        )
+        payload = read_json(["termux-location", "-p", provider, "-r", request], timeout_seconds)
 
         def optional_float(name: str) -> float | None:
             value = payload.get(name)

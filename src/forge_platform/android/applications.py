@@ -52,6 +52,10 @@ def package_status(package: str) -> bool | None:
             line.startswith("package:") for line in result.stdout.splitlines()
         ):
             return True
-        if not local and result.returncode in (0, 1) and not (result.stdout + result.stderr).strip():
+        if (
+            not local
+            and result.returncode in (0, 1)
+            and not (result.stdout + result.stderr).strip()
+        ):
             return False
     return None

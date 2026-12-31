@@ -26,5 +26,3 @@ def check_host_kernel() -> None:
     if page_size <= 0:
         raise RuntimeError("Unable to determine the host kernel page size.")
     validate_kernel(platform.machine(), page_size)
-
-

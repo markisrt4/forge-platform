@@ -10,9 +10,12 @@ from forge_platform.android.waydroid import WaydroidLauncher, WaydroidLauncherEr
 
 
 def test_no_session_start_or_shell_injection() -> None:
-    with patch("shutil.which", return_value="waydroid"), patch(
-        "forge_platform.runner.run_probe", return_value=({"exit_code": 0}, "Session: STOPPED")
-    ) as run:
+    with (
+        patch("shutil.which", return_value="waydroid"),
+        patch(
+            "forge_platform.runner.run_probe", return_value=({"exit_code": 0}, "Session: STOPPED")
+        ) as run,
+    ):
         with pytest.raises(WaydroidLauncherError):
             WaydroidLauncher().launch_app("com.example")
         with pytest.raises(ValueError):

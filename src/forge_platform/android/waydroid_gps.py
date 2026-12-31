@@ -36,7 +36,7 @@ class WaydroidGps:
         if header[2] is None:
             return None
         # The Android location service dumps provider fields below its header.
-        for line in dump[header.end():].lstrip("\n").splitlines():
+        for line in dump[header.end() :].lstrip("\n").splitlines():
             if line.strip() and not line.startswith(header[1] + " "):
                 break
             if line.strip() == f"extra attribution tags=[{self._tag}]":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+
 from forge_platform.runner import run_command
 
 from .adb import shell

@@ -41,9 +41,19 @@ def open_on_display(package: str, uri: str, display: int) -> None:
     """! @brief Deliver a quoted VIEW intent exclusively to a virtual display."""
     if display <= 0 or not valid_package(package):
         raise ValueError("Expected a virtual display and Android package")
-    command = shlex.join([
-        "am", "start", "--display", str(display), "-a", "android.intent.action.VIEW",
-        "-d", uri, "-p", package,
-    ])
+    command = shlex.join(
+        [
+            "am",
+            "start",
+            "--display",
+            str(display),
+            "-a",
+            "android.intent.action.VIEW",
+            "-d",
+            uri,
+            "-p",
+            package,
+        ]
+    )
     if "unable to resolve" in shell(None, command):
         raise RuntimeError("Android could not resolve the destination")
