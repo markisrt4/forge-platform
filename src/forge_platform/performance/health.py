@@ -1,0 +1,118 @@
+"""! @brief Interactive read-only platform health monitor."""
+
+import argparse
+import curses
+import json
+import math
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from .linux import LinuxPerformanceBackend
+from .models import PerformanceSnapshot
+from .sampling import difference
+
+
+def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None) -> list[str]:
+    def temperature(value: float | None) -> str:
+        return "Unavailable" if value is None else f"{value:.1f} C"
+
+    memory = snapshot.memory
+    total, available = memory.total_bytes, memory.available_bytes
+    usage = "Unavailable"
+    if total is not None and available is not None and total > 0:
+        usage = f"{100 * (total - available) / total:.1f}%"
+    rows = [
+        "FORGE PLATFORM | HEALTH",
+        "CPU busy: " + ("Unavailable" if busy is None else f"{busy:.1f}%"),
+        f"Memory used: {usage}",
+        f"Hottest thermal zone: {temperature(snapshot.thermal.maximum_celsius)}",
+        f"Session peak: {temperature(peak)}",
+    ]
+    if snapshot.load:
+        load = snapshot.load
+        rows.append(f"Load: {load.one:.2f} / {load.five:.2f} / {load.fifteen:.2f}")
+    for pressure in snapshot.psi:
+        rows.append(f"PSI {pressure.resource} {pressure.scope}: {pressure.avg10:.2f}%")
+    if snapshot.topology:
+        for policy in snapshot.topology.policies:
+            rate = policy.current_khz
+            rows.append(f"{policy.name}: " + ("Unavailable" if rate is None else f"{rate / 1000:.0f} MHz"))
+    rows.append("THERMAL SENSORS")
+    for sensor in snapshot.thermal.sensors:
+        rows.append(f"{sensor.zone} {sensor.name or '?'}: {temperature(sensor.temperature_celsius)}")
+    if not snapshot.thermal.sensors:
+        rows.append(snapshot.thermal.reason or "Unavailable")
+    return rows
+
+
+def _monitor(screen: curses.window, interval: float, record: Path | None) -> None:
+    backend = LinuxPerformanceBackend()
+    previous = None
+    peak = None
+    offset = 0
+    screen.keypad(True)
+    screen.timeout(max(1, int(interval * 1000)))
+    stream = record.open("x", encoding="utf-8") if record else None
+    try:
+        while True:
+            snapshot = backend.snapshot(categories=("cpu", "memory", "thermal", "topology", "load", "psi"))
+            busy = difference(previous, snapshot).cpu_busy_percent if previous else None
+            previous = snapshot
+            maximum = snapshot.thermal.maximum_celsius
+            if maximum is not None:
+                peak = maximum if peak is None else max(peak, maximum)
+            if stream:
+                stream.write(json.dumps({"unix_ns": time.time_ns(), "cpu_busy_percent": busy,
+                                         "snapshot": asdict(snapshot)}, allow_nan=False) + "\n")
+                stream.flush()
+            rows = _lines(snapshot, busy, peak)
+            height, width = screen.getmaxyx()
+            visible = max(0, height - 2)
+            offset = min(offset, max(0, len(rows) - visible))
+            screen.erase()
+            if width > 1:
+                for index, row in enumerate(rows[offset:offset + visible]):
+                    screen.addnstr(index, 0, row, width - 1)
+                if height >= 2:
+                    screen.addnstr(height - 2, 0, "Q quit | arrows scroll | R reset peak", width - 1)
+            screen.refresh()
+            key = screen.getch()
+            if key in (ord("q"), ord("Q"), 27):
+                return
+            if key == curses.KEY_DOWN:
+                offset += 1
+            elif key == curses.KEY_UP:
+                offset = max(0, offset - 1)
+            elif key in (ord("r"), ord("R")):
+                peak = None
+    finally:
+        if stream:
+            stream.close()
+
+
+def main() -> int:
+    """! @brief Run the health monitor or emit one JSON snapshot.
+    @return Command exit status.
+    """
+    parser = argparse.ArgumentParser(prog="forge-platform-health")
+    parser.add_argument("--interval", type=float, default=1.0)
+    parser.add_argument("--record", type=Path)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    if not math.isfinite(args.interval) or not 0.1 <= args.interval <= 60:
+        parser.error("Interval must be between 0.1 and 60 seconds")
+    try:
+        if args.json:
+            print(json.dumps(asdict(LinuxPerformanceBackend().snapshot()), allow_nan=False))
+        else:
+            curses.wrapper(_monitor, args.interval, args.record)
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, curses.error, ValueError) as error:
+        parser.exit(4, f"Health monitor: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
