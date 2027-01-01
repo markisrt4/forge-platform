@@ -4,6 +4,7 @@ import argparse
 import curses
 import json
 import math
+import sys
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -38,6 +39,25 @@ def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None
         for policy in snapshot.topology.policies:
             rate = policy.current_khz
             rows.append(f"{policy.name}: " + ("Unavailable" if rate is None else f"{rate / 1000:.0f} MHz"))
+    groups: dict[str, list[float]] = {}
+    for sensor in snapshot.thermal.sensors:
+        name = sensor.name or ""
+        group = "Other"
+        if name.startswith(("cpu-0-", "cpullc-0-")):
+            group = "CPU cluster 0"
+        elif name.startswith(("cpu-1-", "cpullc-1-")):
+            group = "CPU cluster 1"
+        elif name.startswith("gpuss"):
+            group = "GPU"
+        elif name == "ddr":
+            group = "DDR"
+        elif name == "battery":
+            group = "Battery"
+        elif name.startswith(("cpu", "coretemp", "k10temp")):
+            group = "CPU"
+        groups.setdefault(group, []).append(sensor.temperature_celsius)
+    for group, values in sorted(groups.items()):
+        rows.append(f"{group}: {max(values):.1f} C peak ({len(values)} sensors)")
     rows.append("THERMAL SENSORS")
     for sensor in snapshot.thermal.sensors:
         rows.append(f"{sensor.zone} {sensor.name or '?'}: {temperature(sensor.temperature_celsius)}")
@@ -91,6 +111,38 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
             stream.close()
 
 
+def _plain(interval: float, record: Path | None) -> None:
+    backend = LinuxPerformanceBackend()
+    previous = None
+    peak = None
+    stream = record.open("x", encoding="utf-8") if record else None
+    try:
+        while True:
+            snapshot = backend.snapshot(
+                categories=("cpu", "memory", "thermal", "topology", "load", "psi")
+            )
+            busy = difference(previous, snapshot).cpu_busy_percent if previous else None
+            previous = snapshot
+            maximum = snapshot.thermal.maximum_celsius
+            if maximum is not None:
+                peak = maximum if peak is None else max(peak, maximum)
+            rows = _lines(snapshot, busy, peak)
+            print(time.strftime("%H:%M:%S"), flush=True)
+            for row in rows[:rows.index("THERMAL SENSORS")]:
+                print(row, flush=True)
+            if stream:
+                stream.write(json.dumps({
+                    "unix_ns": time.time_ns(),
+                    "cpu_busy_percent": busy,
+                    "snapshot": asdict(snapshot),
+                }, allow_nan=False) + "\\n")
+                stream.flush()
+            time.sleep(interval)
+    finally:
+        if stream:
+            stream.close()
+
+
 def main() -> int:
     """! @brief Run the health monitor or emit one JSON snapshot.
     @return Command exit status.
@@ -99,12 +151,15 @@ def main() -> int:
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--record", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--plain", action="store_true")
     args = parser.parse_args()
     if not math.isfinite(args.interval) or not 0.1 <= args.interval <= 60:
         parser.error("Interval must be between 0.1 and 60 seconds")
     try:
         if args.json:
             print(json.dumps(asdict(LinuxPerformanceBackend().snapshot()), allow_nan=False))
+        elif args.plain or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            _plain(args.interval, args.record)
         else:
             curses.wrapper(_monitor, args.interval, args.record)
     except KeyboardInterrupt:
