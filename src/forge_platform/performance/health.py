@@ -14,6 +14,11 @@ from .models import PerformanceSnapshot
 from .sampling import difference
 
 
+def _bar(percent: float) -> str:
+    filled = round(max(0.0, min(100.0, percent)) / 10)
+    return "[" + "#" * filled + "-" * (10 - filled) + "]"
+
+
 def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None) -> list[str]:
     def temperature(value: float | None) -> str:
         return "Unavailable" if value is None else f"{value:.1f} C"
@@ -30,6 +35,11 @@ def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None
         f"Hottest thermal zone: {temperature(snapshot.thermal.maximum_celsius)}",
         f"Session peak: {temperature(peak)}",
     ]
+    if total is not None and available is not None and total > 0:
+        rows[2] += " " + _bar(100 * (total - available) / total)
+    if memory.swap_total_bytes and memory.swap_free_bytes is not None:
+        swap = 100 * (1 - memory.swap_free_bytes / memory.swap_total_bytes)
+        rows.append(f"Swap: {swap:.1f}% {_bar(swap)}")
     if snapshot.load:
         load = snapshot.load
         rows.append(f"Load: {load.one:.2f} / {load.five:.2f} / {load.fifteen:.2f}")
@@ -38,7 +48,11 @@ def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None
     if snapshot.topology:
         for policy in snapshot.topology.policies:
             rate = policy.current_khz
-            rows.append(f"{policy.name}: " + ("Unavailable" if rate is None else f"{rate / 1000:.0f} MHz"))
+            cpus = ",".join(str(cpu) for cpu in policy.cpus)
+            frequency = "Unavailable" if rate is None else f"{rate / 1000:.0f} MHz"
+            if rate is not None and policy.maximum_khz:
+                frequency += " " + _bar(100 * rate / policy.maximum_khz)
+            rows.append(f"CPU {cpus}: {frequency}")
     groups: dict[str, list[float]] = {}
     for sensor in snapshot.thermal.sensors:
         name = sensor.name or ""
@@ -59,7 +73,14 @@ def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None
     for group, values in sorted(groups.items()):
         rows.append(f"{group}: {max(values):.1f} C peak ({len(values)} sensors)")
     rows.append("THERMAL SENSORS")
-    for sensor in snapshot.thermal.sensors:
+    for sensor in sorted(
+        snapshot.thermal.sensors,
+        key=lambda item: (
+            int(item.zone.removeprefix("thermal_zone"))
+            if item.zone.removeprefix("thermal_zone").isdigit() else 0,
+            item.zone,
+        ),
+    ):
         rows.append(f"{sensor.zone} {sensor.name or '?'}: {temperature(sensor.temperature_celsius)}")
     if not snapshot.thermal.sensors:
         rows.append(snapshot.thermal.reason or "Unavailable")
@@ -71,31 +92,57 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
     previous = None
     peak = None
     offset = 0
+    details = False
+    paused = False
+    minimum = None
+    total_peak = 0.0
+    count = 0
+    if curses.has_colors():
+        curses.start_color()
+        curses.init_pair(1, curses.COLOR_CYAN, curses.COLOR_BLACK)
+        curses.init_pair(2, curses.COLOR_GREEN, curses.COLOR_BLACK)
     screen.keypad(True)
     screen.timeout(max(1, int(interval * 1000)))
     stream = record.open("x", encoding="utf-8") if record else None
     try:
         while True:
-            snapshot = backend.snapshot(categories=("cpu", "memory", "thermal", "topology", "load", "psi"))
-            busy = difference(previous, snapshot).cpu_busy_percent if previous else None
-            previous = snapshot
-            maximum = snapshot.thermal.maximum_celsius
-            if maximum is not None:
-                peak = maximum if peak is None else max(peak, maximum)
-            if stream:
-                stream.write(json.dumps({"unix_ns": time.time_ns(), "cpu_busy_percent": busy,
-                                         "snapshot": asdict(snapshot)}, allow_nan=False) + "\n")
-                stream.flush()
+            if not paused or previous is None:
+                snapshot = backend.snapshot(categories=("cpu", "memory", "thermal", "topology", "load", "psi"))
+                busy = difference(previous, snapshot).cpu_busy_percent if previous else None
+                previous = snapshot
+                maximum = snapshot.thermal.maximum_celsius
+                if maximum is not None:
+                    peak = maximum if peak is None else max(peak, maximum)
+                if maximum is not None:
+                    minimum = maximum if minimum is None else min(minimum, maximum)
+                    total_peak += maximum
+                    count += 1
+                if stream:
+                    stream.write(json.dumps({"unix_ns": time.time_ns(), "cpu_busy_percent": busy,
+                                             "snapshot": asdict(snapshot)}, allow_nan=False) + "\n")
+                    stream.flush()
             rows = _lines(snapshot, busy, peak)
+            if not details:
+                rows = rows[:rows.index("THERMAL SENSORS")]
+            if minimum is not None and count:
+                rows.insert(5, f"Peak min/avg: {minimum:.1f}/{total_peak / count:.1f} C")
+            if paused:
+                rows[0] += " [PAUSED]"
             height, width = screen.getmaxyx()
             visible = max(0, height - 2)
             offset = min(offset, max(0, len(rows) - visible))
             screen.erase()
             if width > 1:
                 for index, row in enumerate(rows[offset:offset + visible]):
-                    screen.addnstr(index, 0, row, width - 1)
+                    attr = curses.A_NORMAL
+                    if curses.has_colors():
+                        if index + offset == 0:
+                            attr = curses.color_pair(1) | curses.A_BOLD
+                        elif " C" in row:
+                            attr = curses.color_pair(2)
+                    screen.addnstr(index, 0, row, width - 1, attr)
                 if height >= 2:
-                    screen.addnstr(height - 2, 0, "Q quit | arrows scroll | R reset peak", width - 1)
+                    screen.addnstr(height - 2, 0, "Q quit S sensors P pause R reset", width - 1)
             screen.refresh()
             key = screen.getch()
             if key in (ord("q"), ord("Q"), 27):
@@ -106,6 +153,14 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
                 offset = max(0, offset - 1)
             elif key in (ord("r"), ord("R")):
                 peak = None
+                minimum = None
+                total_peak = 0.0
+                count = 0
+            elif key in (ord("s"), ord("S")):
+                details = not details
+                offset = 0
+            elif key in (ord("p"), ord("P")):
+                paused = not paused
     finally:
         if stream:
             stream.close()
@@ -135,7 +190,7 @@ def _plain(interval: float, record: Path | None) -> None:
                     "unix_ns": time.time_ns(),
                     "cpu_busy_percent": busy,
                     "snapshot": asdict(snapshot),
-                }, allow_nan=False) + "\\n")
+                }, allow_nan=False) + "\n")
                 stream.flush()
             time.sleep(interval)
     finally:
