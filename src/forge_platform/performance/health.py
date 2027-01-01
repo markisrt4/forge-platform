@@ -6,6 +6,7 @@ import json
 import math
 import sys
 import time
+from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 
@@ -87,7 +88,9 @@ def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None
     return rows
 
 
-def _monitor(screen: curses.window, interval: float, record: Path | None) -> None:
+def _monitor(
+    screen: curses.window, interval: float, record: Path | None, warning: float, hot: float
+) -> None:
     backend = LinuxPerformanceBackend()
     previous = None
     peak = None
@@ -97,10 +100,14 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
     minimum = None
     total_peak = 0.0
     count = 0
+    history: deque[float] = deque(maxlen=30)
+    peak_label = ""
     if curses.has_colors():
         curses.start_color()
         curses.init_pair(1, curses.COLOR_CYAN, curses.COLOR_BLACK)
         curses.init_pair(2, curses.COLOR_GREEN, curses.COLOR_BLACK)
+        curses.init_pair(3, curses.COLOR_YELLOW, curses.COLOR_BLACK)
+        curses.init_pair(4, curses.COLOR_RED, curses.COLOR_BLACK)
     screen.keypad(True)
     screen.timeout(max(1, int(interval * 1000)))
     stream = record.open("x", encoding="utf-8") if record else None
@@ -112,7 +119,11 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
                 previous = snapshot
                 maximum = snapshot.thermal.maximum_celsius
                 if maximum is not None:
-                    peak = maximum if peak is None else max(peak, maximum)
+                    if peak is None or maximum > peak:
+                        peak = maximum
+                        sensor = max(snapshot.thermal.sensors, key=lambda item: item.temperature_celsius)
+                        peak_label = f"{sensor.name or sensor.zone} {time.strftime('%H:%M:%S')}"
+                    history.append(maximum)
                 if maximum is not None:
                     minimum = maximum if minimum is None else min(minimum, maximum)
                     total_peak += maximum
@@ -126,6 +137,14 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
                 rows = rows[:rows.index("THERMAL SENSORS")]
             if minimum is not None and count:
                 rows.insert(5, f"Peak min/avg: {minimum:.1f}/{total_peak / count:.1f} C")
+            if peak_label:
+                rows.insert(5, "Peak at: " + peak_label)
+            if history:
+                symbols = "._:-=+*#"
+                graph = "".join(
+                    symbols[max(0, min(7, int((value - 30) / 10)))] for value in history
+                )
+                rows.insert(5, "Recent max: " + graph)
             if paused:
                 rows[0] += " [PAUSED]"
             height, width = screen.getmaxyx()
@@ -140,9 +159,18 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
                             attr = curses.color_pair(1) | curses.A_BOLD
                         elif " C" in row:
                             attr = curses.color_pair(2)
+                            try:
+                                value = float(row.split(" C", 1)[0].rsplit(" ", 1)[-1])
+                            except ValueError:
+                                pass
+                            else:
+                                if value >= hot:
+                                    attr = curses.color_pair(4)
+                                elif value >= warning:
+                                    attr = curses.color_pair(3)
                     screen.addnstr(index, 0, row, width - 1, attr)
                 if height >= 2:
-                    screen.addnstr(height - 2, 0, "Q quit S sensors P pause R reset", width - 1)
+                    screen.addnstr(height - 2, 0, "Q quit S sensors P pause R reset M mark", width - 1)
             screen.refresh()
             key = screen.getch()
             if key in (ord("q"), ord("Q"), 27):
@@ -156,11 +184,19 @@ def _monitor(screen: curses.window, interval: float, record: Path | None) -> Non
                 minimum = None
                 total_peak = 0.0
                 count = 0
+                history.clear()
+                peak_label = ""
             elif key in (ord("s"), ord("S")):
                 details = not details
                 offset = 0
             elif key in (ord("p"), ord("P")):
                 paused = not paused
+            elif key in (ord("m"), ord("M")) and stream:
+                stream.write(json.dumps({
+                    "event": "marker", "unix_ns": time.time_ns(),
+                    "monotonic_ns": time.monotonic_ns(),
+                }) + "\n")
+                stream.flush()
     finally:
         if stream:
             stream.close()
@@ -207,16 +243,26 @@ def main() -> int:
     parser.add_argument("--record", type=Path)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--plain", action="store_true")
+    parser.add_argument("--warning-celsius", type=float, default=70.0)
+    parser.add_argument("--hot-celsius", type=float, default=85.0)
     args = parser.parse_args()
     if not math.isfinite(args.interval) or not 0.1 <= args.interval <= 60:
         parser.error("Interval must be between 0.1 and 60 seconds")
+    if not (
+        math.isfinite(args.warning_celsius)
+        and math.isfinite(args.hot_celsius)
+        and args.warning_celsius < args.hot_celsius
+    ):
+        parser.error("Temperature thresholds must be finite and ordered")
     try:
         if args.json:
             print(json.dumps(asdict(LinuxPerformanceBackend().snapshot()), allow_nan=False))
         elif args.plain or not (sys.stdin.isatty() and sys.stdout.isatty()):
             _plain(args.interval, args.record)
         else:
-            curses.wrapper(_monitor, args.interval, args.record)
+            curses.wrapper(
+                _monitor, args.interval, args.record, args.warning_celsius, args.hot_celsius
+            )
     except KeyboardInterrupt:
         return 0
     except (OSError, curses.error, ValueError) as error:
