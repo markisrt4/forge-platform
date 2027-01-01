@@ -4,6 +4,7 @@ import argparse
 import curses
 import json
 import math
+import locale
 import sys
 import time
 from collections import deque
@@ -15,9 +16,14 @@ from .models import PerformanceSnapshot
 from .sampling import difference
 
 
+def _unicode() -> bool:
+    return "utf" in locale.getpreferredencoding(False).lower()
+
+
 def _bar(percent: float) -> str:
     filled = round(max(0.0, min(100.0, percent)) / 10)
-    return "[" + "#" * filled + "-" * (10 - filled) + "]"
+    full, empty = ("█", "░") if _unicode() else ("#", "-")
+    return "[" + full * filled + empty * (10 - filled) + "]"
 
 
 def _lines(snapshot: PerformanceSnapshot, busy: float | None, peak: float | None) -> list[str]:
@@ -100,7 +106,11 @@ def _monitor(
     minimum = None
     total_peak = 0.0
     count = 0
-    history: deque[float] = deque(maxlen=30)
+    history: deque[float] = deque(maxlen=max(1, math.ceil(300 / interval)))
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
     peak_label = ""
     if curses.has_colors():
         curses.start_color()
@@ -140,11 +150,25 @@ def _monitor(
             if peak_label:
                 rows.insert(5, "Peak at: " + peak_label)
             if history:
-                symbols = "._:-=+*#"
+                symbols = "▁▂▃▄▅▆▇█" if _unicode() else "._:-=+*#"
+                width = screen.getmaxyx()[1]
+                samples = list(history)[-max(1, width - 14):]
                 graph = "".join(
-                    symbols[max(0, min(7, int((value - 30) / 10)))] for value in history
+                    symbols[max(0, min(7, int((value - 30) / 10)))] for value in samples
                 )
                 rows.insert(5, "Recent max: " + graph)
+                if not details:
+                    chart_width = max(1, min(60, width - 7))
+                    values = list(history)
+                    buckets = [
+                        max(values[i:i + math.ceil(len(values) / chart_width)])
+                        for i in range(0, len(values), math.ceil(len(values) / chart_width))
+                    ]
+                    for level in (90, 80, 70, 60, 50, 40, 30):
+                        glyph = "█" if _unicode() else "#"
+                        plot = "".join(glyph if value >= level else " " for value in buckets)
+                        rows.append(f"{level:2d} C |{plot}")
+                    rows.append("       Older -> now (up to 5 min)")
             if paused:
                 rows[0] += " [PAUSED]"
             height, width = screen.getmaxyx()
@@ -157,6 +181,8 @@ def _monitor(
                     if curses.has_colors():
                         if index + offset == 0:
                             attr = curses.color_pair(1) | curses.A_BOLD
+                        elif row.startswith("Recent max:"):
+                            attr = curses.color_pair(1)
                         elif " C" in row:
                             attr = curses.color_pair(2)
                             try:
@@ -168,6 +194,9 @@ def _monitor(
                                     attr = curses.color_pair(4)
                                 elif value >= warning:
                                     attr = curses.color_pair(3)
+                        if " C |" in row:
+                            level = float(row.split(" C |", 1)[0])
+                            attr = curses.color_pair(4 if level >= hot else 3 if level >= warning else 2)
                     screen.addnstr(index, 0, row, width - 1, attr)
                 if height >= 2:
                     screen.addnstr(height - 2, 0, "Q quit S sensors P pause R reset M mark", width - 1)
